@@ -1,0 +1,16 @@
+<Window x:Class="Jinn.App.RuleEditor" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Rule" Width="520" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{StaticResource Bg}" Foreground="{StaticResource Text}" FontFamily="{StaticResource Ui}" FontSize="13">
+  <StackPanel Margin="24,12,24,22">
+    <TextBlock Style="{StaticResource Cap}" Text="App"/><DockPanel><Button DockPanel.Dock="Right" Content="Browse" Margin="8,0,0,0" Click="Browse"/><TextBox x:Name="AppBox" Tag="Any app"/></DockPanel>
+    <TextBlock Style="{StaticResource Cap}" Text="Action"/><Border Style="{StaticResource SegBox}" HorizontalAlignment="Left"><StackPanel Orientation="Horizontal"><RadioButton x:Name="AAllow" Style="{StaticResource Seg}" GroupName="a" Content="Allow" Tag="#1E7A33"/><RadioButton x:Name="ADeny" Style="{StaticResource Seg}" GroupName="a" Content="Deny" Tag="#B23C40"/></StackPanel></Border>
+    <TextBlock Style="{StaticResource Cap}" Text="Server"/><DockPanel><ComboBox x:Name="ScopeBox" Width="170" SelectionChanged="ScopeChanged"><ComboBoxItem Content="Any server"/><ComboBoxItem Content="Local network"/><ComboBoxItem Content="IP address or range"/><ComboBoxItem Content="Domain"/><ComboBoxItem Content="Single host"/></ComboBox><TextBox x:Name="TargetBox" Margin="8,0,0,0"/></DockPanel>
+    <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <StackPanel Margin="0,0,8,0"><TextBlock Style="{StaticResource Cap}" Text="Port"/><TextBox x:Name="PortBox" Tag="Any"/></StackPanel>
+      <StackPanel Grid.Column="1" Margin="0,0,8,0"><TextBlock Style="{StaticResource Cap}" Text="Protocol"/><ComboBox x:Name="ProtoBox"><ComboBoxItem Content="Any"/><ComboBoxItem Content="TCP"/><ComboBoxItem Content="UDP"/></ComboBox></StackPanel>
+      <StackPanel Grid.Column="2"><TextBlock Style="{StaticResource Cap}" Text="Direction"/><ComboBox x:Name="DirBox"><ComboBoxItem Content="Outgoing"/><ComboBoxItem Content="Incoming"/><ComboBoxItem Content="Both"/></ComboBox></StackPanel></Grid>
+    <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <StackPanel Margin="0,0,8,0"><TextBlock Style="{StaticResource Cap}" Text="Lasts"/><ComboBox x:Name="LastBox"/></StackPanel><StackPanel Grid.Column="1"><TextBlock Style="{StaticResource Cap}" Text="Profile"/><ComboBox x:Name="ProfBox"/></StackPanel></Grid>
+    <TextBlock Style="{StaticResource Cap}" Text="Note"/><TextBox x:Name="NoteBox"/>
+    <TextBlock x:Name="Err" Foreground="{StaticResource Bad}" TextWrapping="Wrap" Margin="0,12,0,0" Visibility="Collapsed"/>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0"><Button Content="Cancel" IsCancel="True"/><Button Content="Save rule" IsDefault="True" Style="{StaticResource Primary}" Margin="8,0,0,0" Click="Save"/></StackPanel>
+  </StackPanel>
+</Window>

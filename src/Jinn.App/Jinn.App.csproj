@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>JinnNetwork</AssemblyName>
+    <RootNamespace>Jinn.App</RootNamespace>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets/jinn.ico</ApplicationIcon>
+    <AssemblyTitle>Jinn Network</AssemblyTitle>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
+    <ProjectReference Include="../Jinn.Core/Jinn.Core.csproj" />
+    <EmbeddedResource Include="Assets/countries.txt" LogicalName="countries" />
+    <Resource Include="Assets/jinn.ico" />
+    <Content Include="Assets/map/**" Link="map/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <Using Include="System.IO" />
+  </ItemGroup>
+</Project>

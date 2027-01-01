@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>JinnService</AssemblyName>
+    <AssemblyTitle>Jinn Network Service</AssemblyTitle>
+    <ApplicationIcon>../Jinn.App/Assets/jinn.ico</ApplicationIcon>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup><ProjectReference Include="../Jinn.Core/Jinn.Core.csproj" /></ItemGroup>
+</Project>

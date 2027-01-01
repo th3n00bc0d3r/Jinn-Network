@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="4.0.2" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.1" />
+    <PackageReference Include="System.Management" Version="10.0.0" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.0" />
+    <EmbeddedResource Include="../Jinn.App/Assets/geo.bin.gz" LogicalName="geo" WithCulture="false" />
+  </ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="Jinn.Tests" /></ItemGroup>
+</Project>

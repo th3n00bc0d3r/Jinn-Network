@@ -1,0 +1,92 @@
+<Window x:Class="Jinn.App.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:l="clr-namespace:Jinn.App" xmlns:wv="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="Jinn Network" Width="1380" Height="860" MinWidth="1060" MinHeight="620" Background="{StaticResource Bg}" Foreground="{StaticResource Text}" FontFamily="{StaticResource Ui}" FontSize="13" Icon="Assets/jinn.ico" WindowStartupLocation="CenterScreen" UseLayoutRounding="True">
+  <WindowChrome.WindowChrome><WindowChrome CaptionHeight="52" GlassFrameThickness="0,0,0,1" CornerRadius="8" ResizeBorderThickness="6" UseAeroCaptionButtons="False"/></WindowChrome.WindowChrome>
+  <Grid x:Name="Root">
+    <Grid.RowDefinitions><RowDefinition Height="52"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+    <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+      <DockPanel>
+        <Image Source="Assets/jinn.ico" Width="24" Height="24" Margin="16,0,10,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+        <TextBlock Text="Jinn Network" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" Margin="0,0,22,0"/>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <RadioButton x:Name="NavMonitor" Style="{StaticResource Seg}" GroupName="nav" Content="Monitor" IsChecked="True" Checked="Nav"/>
+          <RadioButton x:Name="NavRules" Style="{StaticResource Seg}" GroupName="nav" Content="Rules" Checked="Nav"/>
+          <RadioButton x:Name="NavLists" Style="{StaticResource Seg}" GroupName="nav" Content="Blocklists" Checked="Nav"/>
+          <RadioButton x:Name="NavSettings" Style="{StaticResource Seg}" GroupName="nav" Content="Settings" Checked="Nav"/>
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+          <Button Style="{StaticResource WinBtn}" Content="&#xE921;" Click="Minimise" ToolTip="Minimise"/><Button Style="{StaticResource WinBtn}" Content="&#xE922;" Click="Maximise" ToolTip="Maximise"/><Button Style="{StaticResource WinBtn}" Content="&#xE8BB;" Click="CloseClick" ToolTip="Close to tray"/>
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,14,0" HorizontalAlignment="Right">
+          <TextBlock Style="{StaticResource M}" Text="New connections" VerticalAlignment="Center" Margin="0,0,10,0"/>
+          <Border Style="{StaticResource SegBox}"><StackPanel Orientation="Horizontal">
+            <RadioButton x:Name="ModeAllow" Style="{StaticResource Seg}" GroupName="mode" Content="Allow" Tag="#1E7A33" Click="ModeClick" ToolTip="Let new connections through and show them here. Deny rules still apply."/>
+            <RadioButton x:Name="ModeAsk" Style="{StaticResource Seg}" GroupName="mode" Content="Ask me" Tag="#2472C8" Click="ModeClick" ToolTip="Hold back apps without a rule and ask you."/>
+            <RadioButton x:Name="ModeDeny" Style="{StaticResource Seg}" GroupName="mode" Content="Deny" Tag="#B23C40" Click="ModeClick" ToolTip="Block apps without a rule, silently."/>
+          </StackPanel></Border>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+    <Border x:Name="Banner" Grid.Row="1" Background="#4A3408" Padding="18,8" Visibility="Collapsed"><DockPanel><Button x:Name="BannerButton" DockPanel.Dock="Right" Content="Resume" Padding="10,3" Click="ResumeClick"/><TextBlock x:Name="BannerText" VerticalAlignment="Center" TextWrapping="Wrap"/></DockPanel></Border>
+
+    <!-- Monitor -->
+    <Grid x:Name="PageMonitor" Grid.Row="2">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="384"/><ColumnDefinition/><ColumnDefinition Width="296"/></Grid.ColumnDefinitions>
+      <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="196"/></Grid.RowDefinitions>
+      <Border Grid.RowSpan="2" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0" Background="{StaticResource Panel}">
+        <DockPanel Margin="10,12,4,8">
+          <DockPanel DockPanel.Dock="Top" Margin="4,0,8,8"><ComboBox x:Name="Sort" DockPanel.Dock="Right" Width="118" Margin="8,0,0,0" SelectionChanged="FilterChanged" SelectedIndex="0"><ComboBoxItem Content="Most data"/><ComboBoxItem Content="Most recent"/><ComboBoxItem Content="Name"/></ComboBox><TextBox x:Name="Search" Tag="Search apps and servers" TextChanged="FilterChanged"/></DockPanel>
+          <Border x:Name="CountryChip" DockPanel.Dock="Top" Background="#23344F" CornerRadius="7" Padding="10,4" Margin="4,0,8,8" Visibility="Collapsed"><DockPanel><Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Padding="6,2" Content="Clear" Click="ClearCountry"/><TextBlock x:Name="CountryText" VerticalAlignment="Center"/></DockPanel></Border>
+          <Grid><ListBox x:Name="List" SelectionChanged="RowSelected" MouseDoubleClick="RowDouble" KeyDown="RowKey">
+            <ListBox.ItemTemplate><DataTemplate>
+              <Grid Height="36" Background="Transparent">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="{Binding Indent}"/><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="82"/><ColumnDefinition Width="56"/></Grid.ColumnDefinitions>
+                <Button x:Name="Ex" Style="{StaticResource Quiet}" Padding="0" Width="20" Click="ExpandClick" Focusable="False" HorizontalAlignment="Left"><TextBlock Style="{StaticResource G}" Text="{Binding Chevron}" FontSize="9" Foreground="{StaticResource Muted}"/></Button>
+                <Image Grid.Column="1" Source="{Binding Icon}" Width="24" Height="24" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+                <StackPanel Grid.Column="2" VerticalAlignment="Center"><TextBlock Text="{Binding Name}" ToolTip="{Binding Name}"/><TextBlock Style="{StaticResource M}" FontSize="11" Text="{Binding Sub}"/></StackPanel>
+                <StackPanel Grid.Column="3" VerticalAlignment="Center" Margin="6,0,8,0"><TextBlock Text="{Binding Total}" FontSize="12" HorizontalAlignment="Right"/>
+                  <Grid Height="3" Margin="0,4,0,0"><Border Background="#232C3D" CornerRadius="1.5"/><StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><Border Width="{Binding InW}" Background="{StaticResource Accent}" CornerRadius="1.5"/><Border Width="{Binding OutW}" Background="{StaticResource Up}" CornerRadius="1.5" Margin="1,0,0,0"/></StackPanel></Grid></StackPanel>
+                <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
+                  <Button Style="{StaticResource Quiet}" Padding="0" Width="25" Height="24" Focusable="False" Click="RowAllow" ToolTip="Allow"><TextBlock Style="{StaticResource G}" Text="&#xE73E;" FontSize="13" Foreground="{Binding AllowInk}"/></Button>
+                  <Button Style="{StaticResource Quiet}" Padding="0" Width="25" Height="24" Focusable="False" Click="RowDeny" ToolTip="Deny"><TextBlock Style="{StaticResource G}" Text="&#xE711;" FontSize="12" Foreground="{Binding DenyInk}"/></Button>
+                </StackPanel>
+              </Grid></DataTemplate></ListBox.ItemTemplate></ListBox>
+            <TextBlock x:Name="Empty" Style="{StaticResource M}" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" Margin="40" Text="Waiting for network activity…"/></Grid>
+        </DockPanel>
+      </Border>
+      <Grid Grid.Column="1" Background="#0B0E14"><wv:WebView2 x:Name="Map" DefaultBackgroundColor="#0B0E14"/><TextBlock x:Name="MapProblem" Style="{StaticResource M}" TextWrapping="Wrap" Margin="60" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/></Grid>
+      <Border Grid.Column="1" Grid.Row="1" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Background="{StaticResource Panel}" Padding="16,10,16,8">
+        <DockPanel>
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+            <Border DockPanel.Dock="Right" Style="{StaticResource SegBox}"><StackPanel Orientation="Horizontal">
+              <RadioButton x:Name="R0" Style="{StaticResource Seg}" GroupName="range" Content="Live" IsChecked="True" Checked="RangeChanged"/><RadioButton x:Name="R1" Style="{StaticResource Seg}" GroupName="range" Content="24 hours" Checked="RangeChanged"/><RadioButton x:Name="R2" Style="{StaticResource Seg}" GroupName="range" Content="30 days" Checked="RangeChanged"/><RadioButton x:Name="R3" Style="{StaticResource Seg}" GroupName="range" Content="12 months" Checked="RangeChanged"/></StackPanel></Border>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock x:Name="ChartTitle" FontWeight="SemiBold" Margin="0,0,18,0" MaxWidth="200"/>
+              <Ellipse Width="8" Height="8" Fill="{StaticResource Accent}" Margin="0,0,6,0"/><TextBlock x:Name="DownText" Margin="0,0,16,0"/><Ellipse Width="8" Height="8" Fill="{StaticResource Up}" Margin="0,0,6,0"/><TextBlock x:Name="UpText"/></StackPanel>
+          </DockPanel>
+          <l:TrafficChart x:Name="Chart"/>
+        </DockPanel>
+      </Border>
+      <Border Grid.Column="2" Grid.RowSpan="2" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0" Background="{StaticResource Panel}"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="Inspector" Margin="18,16,14,18"/></ScrollViewer></Border>
+    </Grid>
+
+    <!-- Rules -->
+    <Grid x:Name="PageRules" Grid.Row="2" Visibility="Collapsed">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="200"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0"><StackPanel x:Name="RuleSides" Margin="10,16"/></Border>
+      <DockPanel Grid.Column="1" Margin="22,18">
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12"><StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button Content="Import" Click="ImportRules" Margin="8,0,0,0"/><Button Content="Export" Click="ExportRules" Margin="8,0,0,0"/><Button x:Name="DeleteBtn" Content="Delete" Click="DeleteRules" Margin="8,0,0,0"/><Button x:Name="EditBtn" Content="Edit" Click="EditRule" Margin="8,0,0,0"/><Button Style="{StaticResource Primary}" Content="New rule" Click="NewRule" Margin="8,0,0,0"/></StackPanel><TextBox x:Name="RuleSearch" Tag="Search rules" MaxWidth="340" HorizontalAlignment="Left" MinWidth="280" TextChanged="RuleFilterChanged"/></DockPanel>
+        <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource M}" Margin="6,10,0,0" TextWrapping="Wrap" Text="When several rules fit, the one naming the most specific server wins, then the one naming an app. On a tie, deny wins."/>
+        <ListBox x:Name="RuleList" SelectionMode="Extended" MouseDoubleClick="RuleDouble" SelectionChanged="RuleSelected">
+          <ListBox.ItemTemplate><DataTemplate><Grid Height="38"><Grid.ColumnDefinitions><ColumnDefinition Width="50"/><ColumnDefinition Width="36"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="86"/><ColumnDefinition Width="1.4*"/><ColumnDefinition Width="1.2*"/></Grid.ColumnDefinitions>
+            <CheckBox IsChecked="{Binding On,Mode=OneWay}" IsEnabled="{Binding CanEdit}" Click="RuleToggle" VerticalAlignment="Center" ToolTip="Use this rule"/>
+            <Image Grid.Column="1" Source="{Binding Icon}" Width="22" Height="22" HorizontalAlignment="Left" RenderOptions.BitmapScalingMode="HighQuality"/>
+            <TextBlock Grid.Column="2" Text="{Binding App}" VerticalAlignment="Center" ToolTip="{Binding Rule.App}"/>
+            <StackPanel Grid.Column="3" Orientation="Horizontal"><TextBlock Style="{StaticResource G}" Text="{Binding Glyph}" Foreground="{Binding Ink}" Margin="0,0,7,0"/><TextBlock Text="{Binding Action}" VerticalAlignment="Center"/></StackPanel>
+            <TextBlock Grid.Column="4" Text="{Binding What}" VerticalAlignment="Center" Margin="0,0,12,0" ToolTip="{Binding What}"/>
+            <TextBlock Grid.Column="5" Style="{StaticResource M}" Text="{Binding Note}" VerticalAlignment="Center" ToolTip="{Binding Note}"/></Grid></DataTemplate></ListBox.ItemTemplate></ListBox>
+      </DockPanel>
+    </Grid>
+
+    <ScrollViewer x:Name="PageLists" Grid.Row="2" Visibility="Collapsed" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="ListsPanel" MaxWidth="860" Margin="28,22"/></ScrollViewer>
+    <ScrollViewer x:Name="PageSettings" Grid.Row="2" Visibility="Collapsed" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="SettingsPanel" MaxWidth="860" Margin="28,22"/></ScrollViewer>
+  </Grid>
+</Window>
