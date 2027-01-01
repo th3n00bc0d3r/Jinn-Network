@@ -133,6 +133,9 @@ public static unsafe partial class Apps
         return names;
     }
 
+    /// <summary>What was last known about a program file, also after it has been deleted.</summary>
+    public static AppInfo? Known(string path) => File.Exists(path) ? Get(path) : Cache.TryGetValue(path, out var c) ? c.Info : null;
+
     static string NameFrom(string p) => p == "" ? "Any app" : Path.GetFileNameWithoutExtension(p) is { Length: > 0 } n ? n : p;
 
     [StructLayout(LayoutKind.Sequential)] struct TrustFile { public uint Size; public char* Path; public nint File; public Guid* Subject; }

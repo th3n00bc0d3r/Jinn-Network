@@ -30,6 +30,8 @@ public sealed class Rule
     public string Note { get; set; } = "";
     /// <summary>Publisher seen when the rule was made. An allow rule stops applying if it changes.</summary>
     public string? Signer { get; set; }
+    /// <summary>Name of the app when the rule was made. With <see cref="Signer"/> it recognises the app in another folder.</summary>
+    public string? Name { get; set; }
     public DateTime Created { get; set; } = DateTime.UtcNow;
 
     [JsonIgnore] public bool Temporary => Session || Expires != null;
@@ -58,7 +60,7 @@ public sealed class Rule
 
     public bool Matches(string app, IReadOnlyCollection<string> hosts, IPAddress ip, int port, int proto, bool incoming = false)
     {
-        if (App != "" && !App.Equals(app, StringComparison.OrdinalIgnoreCase)) return false;
+        if (App != "" && !App.Equals(app, StringComparison.OrdinalIgnoreCase) && !Follows(app)) return false;
         if (Port != 0 && Port != port || Protocol != 0 && Protocol != proto) return false;
         if (Direction != Direction.Both && Direction == Direction.Incoming != incoming) return false;
         return Scope switch
@@ -69,6 +71,17 @@ public sealed class Rule
             _ => hosts.Any(MatchesHost),
         };
     }
+
+    /// <summary>
+    /// True for another copy of this rule's app: the same file name and product name, signed by the same verified publisher.
+    /// Installers and self-updating apps run from a new folder each time, so a rule for one path alone would not hold them.
+    /// </summary>
+    public bool Follows(string app) =>
+        Signer != null && App != "" && !BuiltIn && Path.GetFileName(App.AsSpan()).Equals(Path.GetFileName(app.AsSpan()), StringComparison.OrdinalIgnoreCase)
+        && !App.Equals(app, StringComparison.OrdinalIgnoreCase) && Apps.Get(app) is var i && i.Signer == Signer && (Name == null || Name == i.Name);
+
+    /// <summary>Rules with the same key answer the same question, so only one of them can count for an app.</summary>
+    internal (Scope, string, int, int, Direction) Question => (Scope, Target, Port, Protocol, Direction);
 
     public bool MatchesHost(string host) => Scope switch
     {
@@ -98,13 +111,37 @@ public static class RuleSet
     public static Rule? WholeApp(Config c, string app)
     {
         var now = DateTime.UtcNow;
-        return c.Rules.LastOrDefault(r => r is { Scope: Scope.AnyServer, Port: 0, Protocol: 0 } && r.Direction != Direction.Incoming && r.ActiveAt(now, c.ActiveProfile) && r.App.Equals(app, StringComparison.OrdinalIgnoreCase));
+        return For(c.Rules.Where(r => r.ActiveAt(now, c.ActiveProfile) && Engine.SignerOk(r)), app).LastOrDefault(r => r is { Scope: Scope.AnyServer, Port: 0, Protocol: 0 } && r.Direction != Direction.Incoming && r.App != "");
+    }
+
+    /// <summary>The rules that count for one app. Its own rule beats one made for another copy; between copies, the newest answer counts.</summary>
+    public static List<Rule> For(IEnumerable<Rule> active, string app)
+    {
+        var all = active as ICollection<Rule> ?? active.ToList();
+        var own = all.Where(r => r.App == "" || r.App.Equals(app, StringComparison.OrdinalIgnoreCase)).ToList();
+        own.InsertRange(0, Followed(all, app)); return own;
+    }
+    public static IEnumerable<Rule> Followed(IEnumerable<Rule> active, string app)
+    {
+        var all = active as ICollection<Rule> ?? active.ToList(); var other = all.Where(r => r.Follows(app)).ToList();
+        if (other.Count == 0) return other;
+        var own = all.Where(r => r.App.Equals(app, StringComparison.OrdinalIgnoreCase)).Select(r => r.Question).ToHashSet();
+        return other.Where(r => !own.Contains(r.Question)).GroupBy(r => r.Question).Select(g => g.MaxBy(r => r.Created)!);
+    }
+
+    /// <summary>Drops lasting rules for program files that are gone when a newer rule answers the same question for the same app.</summary>
+    public static void Tidy(List<Rule> rules)
+    {
+        static bool Lasting(Rule r) => r is { BuiltIn: false, Enabled: true, Temporary: false, Signer: not null };
+        var old = rules.Where(r => Lasting(r) && !File.Exists(r.App)).Where(r => rules.Any(n => n != r && Lasting(n) && n.Created > r.Created && n.Signer == r.Signer && n.Profile == r.Profile && n.Question == r.Question
+            && (n.Name == null || r.Name == null || n.Name == r.Name) && Path.GetFileName(n.App).Equals(Path.GetFileName(r.App), StringComparison.OrdinalIgnoreCase))).ToHashSet();
+        rules.RemoveAll(old.Contains);
     }
 
     public static Rule? Decide(IEnumerable<Rule> active, string app, IReadOnlyCollection<string> hosts, IPAddress ip, int port, int proto, bool incoming = false)
     {
         Rule? best = null;
-        foreach (var r in active)
+        foreach (var r in For(active, app))
             if ((best == null || r.Rank > best.Rank) && r.Matches(app, hosts, ip, port, proto, incoming)) best = r;
         return best;
     }

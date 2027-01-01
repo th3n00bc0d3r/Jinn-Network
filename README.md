@@ -27,7 +27,7 @@ The pictures use invented traffic.
 - See which app talks to which server, on a Leaflet map that works offline
 - **Active**: a new app has no internet access until you allow it in a notification beside the clock. **Passive**: new apps work normally until you deny them
 - Allow or deny connections per app, domain, host, address, port and protocol, for good or for a while
-- Copies of one app that run from different folders, such as an installer, are grouped into one row that expands
+- Copies of one app that run from different folders, such as an installer, are grouped into one row that expands. A rule for a signed app also holds its copies in other folders
 - Runs as a Windows service, from start-up and while the window is closed
 - Profiles that switch by network, blocklists, rule import and export, and 12 months of traffic history
 
@@ -53,6 +53,7 @@ It starts in **Passive**: nothing is blocked until you deny an app or switch to 
 ## Limits
 
 - Windows removes the filters if the service stops. After a crash it restarts within seconds, and connections are not filtered in between, nor in the first moments of start-up.
+- In Passive, a new copy of a denied app can connect for a moment before Windows reports that it started; the connection is then cut. In Active it is blocked from the start.
 - In Active, apps without a rule stay blocked while the window and tray icon are closed.
 - The window needs administrator rights, so that ordinary programs cannot change your rules.
 - A connection is refused rather than paused while you decide, so an app may need to retry. Pausing needs a signed kernel driver.

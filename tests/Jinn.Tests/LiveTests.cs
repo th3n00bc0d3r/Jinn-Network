@@ -10,14 +10,16 @@ namespace Jinn.Tests;
 /// </summary>
 public abstract class LiveBase : IDisposable
 {
-    readonly string _dir = Path.Combine(Path.GetTempPath(), "jinn-live-" + Guid.NewGuid().ToString("N"));
+    protected readonly string _dir = Path.Combine(Path.GetTempPath(), "jinn-live-" + Guid.NewGuid().ToString("N"));
     protected readonly string _curl; protected readonly Engine _e;
 
     protected LiveBase()
     {
         Directory.CreateDirectory(_dir);
-        _curl = Path.Combine(_dir, "jinn-curl.exe");
-        File.Copy(Path.Combine(Environment.SystemDirectory, "curl.exe"), _curl);
+        _curl = Path.Combine(_dir, $"jinn-curl-{Guid.NewGuid().ToString("N")[..8]}.exe"); // own name, as rules follow an app to other folders
+        // If a firewall on this PC blocks new programs, name a curl it already allows here, and run one Live class at a time.
+        if (Environment.GetEnvironmentVariable("JINN_TEST_CURL") is { Length: > 0 } allowed) _curl = allowed;
+        else File.Copy(Path.Combine(Environment.SystemDirectory, "curl.exe"), _curl);
         _e = new Engine(File.OpenRead("geo.bin.gz"), new() { Dir = Path.Combine(_dir, "data"), Protect = false, LimitDefaultTo = _curl, Suffix = "-Test-" + GetType().Name });
         Thread.Sleep(1500);
         Assert.Null(_e.Problem);
@@ -54,6 +56,24 @@ public sealed class LiveRuleTests : LiveBase
         Assert.True(Until(() => _e.Traffic.Snapshot().Any(x => x.Denied > 0 && x.App.Equals(_curl, StringComparison.OrdinalIgnoreCase))));
         _e.Remove([r.Id]); Thread.Sleep(400);
         Assert.Equal(0, Curl("https://example.com/"));
+    }
+
+    [Fact]
+    public void DenyFollowsASignedAppToANewFolder()
+    {
+        Assert.Equal(0, Curl("https://example.com/")); // otherwise something else is blocking, and this would prove nothing
+        _e.Put(new Rule { App = _curl, Action = RuleAction.Deny }); Thread.Sleep(400);
+        for (int i = 0; i < 2; i++)
+        {
+            // Like an installer: a new folder each run, and the one the rule was made for is gone.
+            var dir = Path.Combine(_dir, "run" + i); Directory.CreateDirectory(dir); var copy = Path.Combine(dir, Path.GetFileName(_curl));
+            if (i == 0) File.Move(_curl, copy); else File.Copy(Path.Combine(_dir, "run0", Path.GetFileName(_curl)), copy);
+            using var p = Process.Start(new ProcessStartInfo(copy, "-s -o NUL -m 15 --limit-rate 50k https://speed.cloudflare.com/__down?bytes=20000000") { CreateNoWindow = true })!;
+            Thread.Sleep(2500); long a = Total(copy); Thread.Sleep(2000); long b = Total(copy); if (!p.HasExited) p.Kill(); p.WaitForExit();
+            Assert.True(b - a < 5000, $"still moving: {b - a} bytes"); Assert.Equal(RuleAction.Deny, _e.WholeApp(copy)?.Action);
+            using var again = Process.Start(new ProcessStartInfo(copy, "-s -o NUL -m 6 https://example.com/") { CreateNoWindow = true })!; again.WaitForExit(); Assert.NotEqual(0, again.ExitCode);
+        }
+        long Total(string app) => _e.Traffic.Snapshot().Where(x => x.App.Equals(app, StringComparison.OrdinalIgnoreCase)).Sum(x => x.In);
     }
 
     [Fact]

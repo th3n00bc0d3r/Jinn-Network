@@ -193,15 +193,18 @@ public partial class MainWindow : Window
         if (r.App == "Unknown process") { Ui.Choose(this, "This app could not be identified", "It had already closed when Windows reported its traffic, so there is no program file to make a rule for.", "OK"); return; }
         if (r.Apps.Length > 1)
         {
-            var have = _e.Rules().Where(x => !x.BuiltIn && x.Action == a && x is { Scope: Scope.AnyServer, Port: 0, Protocol: 0 } && r.Has(x.App)).ToList();
-            var todo = r.Apps.Where(p => !have.Any(x => x.App.Equals(p, StringComparison.OrdinalIgnoreCase))).ToList();
+            var have = _e.Rules().Where(x => !x.BuiltIn && x.Action == a && x is { Scope: Scope.AnyServer, Port: 0, Protocol: 0 } && r.Apps.Any(p => Counts(x, p))).ToList();
+            var todo = r.Apps.Where(p => !(_e.WholeApp(p) is { BuiltIn: false } w && w.Action == a)).ToList();
             if (todo.Count == 0) _e.Remove(have.Select(x => x.Id)); else foreach (var p in todo) _e.Put(new Rule { App = p, Action = a });
             return;
         }
         var rule = new Rule { App = r.App, Action = a };
         if (r.Host != null) (rule.Scope, rule.Target) = System.Net.IPAddress.TryParse(r.Host, out _) ? (Scope.Address, r.Host) : (Scope.Host, r.Host);
-        var same = _e.Rules().FirstOrDefault(x => !x.BuiltIn && x.Action == a && x.Scope == rule.Scope && x.Target == rule.Target && x is { Port: 0, Protocol: 0 } && x.App.Equals(r.App, StringComparison.OrdinalIgnoreCase));
-        if (same != null) _e.Remove([same.Id]); else _e.Put(rule);
+        var same = _e.Rules().Where(x => !x.BuiltIn && x.Action == a && x.Scope == rule.Scope && x.Target == rule.Target && x is { Port: 0, Protocol: 0 } && Counts(x, r.App)).ToList();
+        // A rule made for another copy of the app counts too, unless this copy has its own answer.
+        bool set = r.Host == null ? _e.WholeApp(r.App) is { BuiltIn: false } now && now.Action == a : same.Count > 0;
+        if (set && same.Count > 0) _e.Remove(same.Select(x => x.Id)); else _e.Put(rule);
+        static bool Counts(Rule x, string app) => x.App.Equals(app, StringComparison.OrdinalIgnoreCase) || x.Follows(app);
     }
 
     void RangeChanged(object s, RoutedEventArgs e) { if (_settling) return; _range = R1.IsChecked == true ? 1 : R2.IsChecked == true ? 2 : R3.IsChecked == true ? 3 : 0; _historyAt = default; _history = []; _historyChart = []; Refresh(); }
@@ -344,7 +347,7 @@ public partial class MainWindow : Window
             if (row.Apps.Length > 8) p.Add(Ui.Text($"and {row.Apps.Length - 8} more", "M", new(0, 4, 0, 0)));
         }
         p.Add(Ui.Text("Rules", "Cap"));
-        var rules = _e.Rules().Where(r => row.Has(r.App)).ToList();
+        var rules = _e.Rules().Where(r => r.App != "" && row.Apps.Any(x => r.App.Equals(x, StringComparison.OrdinalIgnoreCase) || r.Follows(x))).ToList();
         if (rules.Count == 0) p.Add(Ui.Text(_e.Config.Mode == Mode.Allow ? "No rules. Passive lets it connect until you deny it." : _e.Config.Mode == Mode.Ask ? "No rules. Blocked until you allow it." : "No rules. New connections are blocked.", "M", null, true));
         foreach (var r in rules.OrderByDescending(r => r.Rank).Take(12))
         {

@@ -25,6 +25,8 @@ public sealed class Engine : IEngine
     readonly EngineOptions _o; readonly Lock _gate = new();
     readonly Timer _second; readonly AutoResetEvent _dirty = new(false); readonly Thread _applier; volatile bool _stop;
     readonly ConcurrentDictionary<string, DateTime> _asked = new();
+    readonly ConcurrentDictionary<string, bool> _seen = new(StringComparer.OrdinalIgnoreCase); // programs that have run
+    volatile HashSet<string> _followed = new(StringComparer.OrdinalIgnoreCase); // those held by a rule for another copy
     Wfp? _wfp; Monitor? _monitor; int _ticks; DateTime _paused = DateTime.MinValue; string _network = "";
     long _rev = 1; // changes with every saved change, so an interface with an old copy cannot overwrite a newer one
     readonly Channel<Notice> _notices = Channel.CreateBounded<Notice>(new BoundedChannelOptions(100) { FullMode = BoundedChannelFullMode.DropOldest });
@@ -59,13 +61,15 @@ public sealed class Engine : IEngine
         Traffic = new Traffic(Dns, Geo);
         Lists = new ListManager(Store);
         if (Config.Blocklists.Count == 0) Config.Blocklists = ListManager.Presets();
+        RuleSet.Tidy(Config.Rules);
         Config.Rules.InsertRange(0, BuiltIns());
         Lists.Load(Config.Blocklists);
         if (_o.Enforce)
             try { _wfp = new Wfp(); _wfp.Dropped += OnDrop; }
             catch (Exception e) { FirewallProblem = e.Message; }
         Dns.Learned += OnLearned;
-        if (_o.Watch) { _monitor = new Monitor(Traffic, Dns); _monitor.Start(_o.Suffix); }
+        if (_o.Watch) { _monitor = new Monitor(Traffic, Dns); _monitor.Started += OnStarted; _monitor.Start(_o.Suffix); }
+        foreach (var p in System.Diagnostics.Process.GetProcesses()) using (p) if (AppPaths.OfProcess(p.Id) is { } path) _seen.TryAdd(path, true);
         _applier = new Thread(ApplyLoop) { IsBackground = true, Name = "jinn-apply" };
         _applier.Start();
         _dirty.Set();
@@ -103,13 +107,13 @@ public sealed class Engine : IEngine
     {
         if (r.Problem() is { } p) throw new ArgumentException(p);
         r.Target = r.Target.Trim().ToLowerInvariant();
-        if (r.App != "" && !r.BuiltIn) r.Signer = Apps.Get(r.App).Signer;
+        if (r.App != "" && !r.BuiltIn && Apps.Known(r.App) is { } i) (r.Signer, r.Name) = (i.Signer, i.Name);
         lock (_gate)
         {
             // A new answer for exactly the same connection replaces the old one.
             Config.Rules.RemoveAll(x => x.Id == r.Id || !x.BuiltIn && x.App.Equals(r.App, StringComparison.OrdinalIgnoreCase) && x.Scope == r.Scope && x.Target == r.Target
                 && x.Port == r.Port && x.Protocol == r.Protocol && x.Direction == r.Direction && x.Profile == r.Profile && (x.Temporary || !r.Temporary));
-            Config.Rules.Add(r);
+            Config.Rules.Add(r); RuleSet.Tidy(Config.Rules);
         }
         Commit();
         if (r.Scope == Scope.Host) ThreadPool.QueueUserWorkItem(_ => Resolve(r.Target));
@@ -141,7 +145,7 @@ public sealed class Engine : IEngine
                 .Distinct(StringComparer.OrdinalIgnoreCase).Where(File.Exists).ToList();
             lock (_gate)
                 foreach (var a in apps.Where(a => !Config.Rules.Any(r => r.App.Equals(a, StringComparison.OrdinalIgnoreCase) && r.Scope == Scope.AnyServer)))
-                    Config.Rules.Add(new Rule { App = a, Action = RuleAction.Allow, Signer = Apps.Get(a).Signer, Note = "Already in use when Active or Deny was turned on" });
+                    Config.Rules.Add(new Rule { App = a, Action = RuleAction.Allow, Signer = Apps.Get(a).Signer, Name = Apps.Get(a).Name, Note = "Already in use when Active or Deny was turned on" });
         }
         Update(c => c.Mode = m);
     }
@@ -172,7 +176,16 @@ public sealed class Engine : IEngine
         foreach (var v6 in new[] { false, true }) list.Add(new() { V6 = v6, Loopback = true, Rank = 1 << 20 });
         var names = Dns.Snapshot();
 
-        foreach (var r in Active())
+        var active = Active(); var followed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var r in active) AddRule(r, r.App);
+        foreach (var app in _seen.Keys)
+        {
+            if (!File.Exists(app)) { if (app != AppPaths.System) _seen.TryRemove(app, out _); continue; }
+            foreach (var r in RuleSet.Followed(active, app)) { AddRule(r, app); followed.Add(app); }
+        }
+        _followed = followed;
+
+        void AddRule(Rule r, string app)
         {
             IEnumerable<IpRange>? ranges = r.Scope switch
             {
@@ -181,7 +194,7 @@ public sealed class Engine : IEngine
                 Scope.Address => IpRange.TryParse(r.Target, out var x) ? [x] : [],
                 _ => names.Where(n => n.Hosts.Any(r.MatchesHost)).Select(n => IpRange.Of(n.Ip)),
             };
-            Emit(ranges, r.App, r.Port, r.Protocol, r.Rank, r.Action == RuleAction.Deny, r.Direction);
+            Emit(ranges, app, r.Port, r.Protocol, r.Rank, r.Action == RuleAction.Deny, r.Direction);
         }
 
         var lists = ActiveLists();
@@ -229,7 +242,7 @@ public sealed class Engine : IEngine
     {
         try
         {
-            Traffic.Deny(d.App, d.Remote, d.Port, d.Protocol);
+            Traffic.Deny(d.App, d.Remote, d.Port, d.Protocol); _seen.TryAdd(d.App, true);
             Denied?.Invoke(d);
             if (Config.NotifyDenied && Config.Mode != Mode.Ask) _notices.Writer.TryWrite(new(null, d.App, Dns.HostsOf(d.Remote).FirstOrDefault() ?? d.Remote.ToString(), DateTime.UtcNow));
             if (Config.Mode != Mode.Ask || Paused) return;
@@ -237,7 +250,6 @@ public sealed class Engine : IEngine
             var hosts = Dns.HostsOf(d.Remote);
             if (Decide(d.App, hosts, d.Remote, d.Port, d.Protocol) is { } known) { if (known.Action == RuleAction.Allow) _dirty.Set(); return; }
             if (ActiveLists().Any(l => hosts.Any(l.Blocks) || l.Ranges.Any(r => r.Contains(d.Remote)))) return;
-            if (CarryOver(d.App)) return;
             var host = hosts.FirstOrDefault() ?? d.Remote.ToString();
             var now = DateTime.UtcNow; bool first = false;
             _asked.AddOrUpdate($"{d.App}|{host}|{d.Port}".ToLowerInvariant(), _ => { first = true; return now; }, (_, t) => { first = now - t > TimeSpan.FromMinutes(1); return first ? now : t; });
@@ -248,24 +260,23 @@ public sealed class Engine : IEngine
         catch (Exception e) { FirewallProblem = e.Message; }
     }
 
-    /// <summary>
-    /// Many apps move to a new folder when they update. If the file name and verified publisher match an app that
-    /// already has rules and whose old file is gone, its rules move along instead of asking again.
-    /// </summary>
-    bool CarryOver(string app)
+    /// <summary>A program started. If a rule for another copy of it applies, add filters for this path at once.</summary>
+    void OnStarted(string app)
     {
-        if (Apps.Get(app).Signer is not { } signer) return false;
+        _seen.TryAdd(app, true);
+        bool temp = app.Contains(@"\Temp\", StringComparison.OrdinalIgnoreCase);
         var file = Path.GetFileName(app);
-        var old = Rules().Where(r => r.Signer == signer && r.App != "" && !r.BuiltIn && !File.Exists(r.App) && Path.GetFileName(r.App).Equals(file, StringComparison.OrdinalIgnoreCase)).ToList();
-        if (old.Count == 0) return false;
-        Update(c =>
+        bool maybe; lock (_gate) maybe = Config.Rules.Any(r => r.Signer != null && !r.BuiltIn && Path.GetFileName(r.App).Equals(file, StringComparison.OrdinalIgnoreCase));
+        if (!maybe && !temp) return;
+        ThreadPool.QueueUserWorkItem(_ =>
         {
-            foreach (var r in old) r.App = app;
-            // Several old copies may have had the same rule. One is enough.
-            var extra = old.Except(old.DistinctBy(r => (r.Action, r.Scope, r.Target, r.Port, r.Protocol, r.Direction, r.Profile, r.Enabled, r.Expires, r.Session))).ToHashSet();
-            c.Rules.RemoveAll(extra.Contains);
+            try
+            {
+                if (temp) Apps.Get(app); // remembered, so a rule can still be made once the file is deleted
+                if (RuleSet.Followed(Active(), app).Any() != _followed.Contains(app)) _dirty.Set();
+            }
+            catch (Exception e) { FirewallProblem = e.Message; }
         });
-        return true;
     }
 
     // ---- for the interface -------------------------------------------------------------------

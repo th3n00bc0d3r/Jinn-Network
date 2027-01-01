@@ -116,4 +116,27 @@ public class UnitTests
         Assert.NotEqual(K(@"C:\one\setup.exe"), K(@"C:\two\setup.exe"));
         var n = Apps.CopyNames([@"C:\T\{1}\s.exe", @"C:\T\{2}\in\s.exe"]); Assert.Equal([@"{1}\s.exe", @"{2}\…\s.exe"], n.Values);
     }
+
+    [Fact]
+    public void RulesFollowOnlyGenuineCopies()
+    {
+        var dir = Temp(); Directory.CreateDirectory(dir);
+        try
+        {
+            var src = Path.Combine(Environment.SystemDirectory, "curl.exe"); var copy = Path.Combine(dir, "curl.exe"); File.Copy(src, copy);
+            var i = Apps.Get(src); Assert.NotNull(i.Signer);
+            Rule Gone(RuleAction a, int age, string? name) => new() { App = @"C:\gone" + age + @"\curl.exe", Action = a, Signer = i.Signer, Name = name, Created = DateTime.UtcNow.AddDays(-age) };
+            Rule? Ask(params Rule[] r) => RuleSet.Decide(r, copy, [], IPAddress.Parse("203.0.113.9"), 443, 6);
+            Assert.NotNull(Ask(Gone(RuleAction.Deny, 1, i.Name))); Assert.NotNull(Ask(Gone(RuleAction.Deny, 1, null)));
+            Assert.Null(Ask(Gone(RuleAction.Deny, 1, "Other product")));
+            Assert.Equal(RuleAction.Allow, Ask(Gone(RuleAction.Deny, 5, i.Name), Gone(RuleAction.Allow, 1, i.Name))!.Action); // newest answer
+            Assert.Equal(RuleAction.Allow, Ask(Gone(RuleAction.Deny, 1, i.Name), new Rule { App = copy, Action = RuleAction.Allow, Created = DateTime.UtcNow.AddDays(-9) })!.Action); // own rule
+            var rules = new List<Rule> { Gone(RuleAction.Deny, 3, null), Gone(RuleAction.Deny, 2, i.Name), Gone(RuleAction.Deny, 1, i.Name) }; RuleSet.Tidy(rules); Assert.Single(rules); Assert.Contains("gone1", rules[0].App);
+
+            // A changed file fails its signature check, so it cannot use the real app's permission.
+            var bytes = File.ReadAllBytes(copy); bytes[bytes.Length / 2] ^= 1; File.WriteAllBytes(copy, bytes); File.SetLastWriteTimeUtc(copy, DateTime.UtcNow.AddMinutes(1));
+            Assert.Null(Ask(Gone(RuleAction.Allow, 1, i.Name)));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

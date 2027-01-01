@@ -115,6 +115,8 @@ public sealed class Monitor : IDisposable
     TraceEventSession? _net, _names; Timer? _flush;
     volatile HashSet<IPAddress> _local = [];
     public string? Problem { get; private set; }
+    /// <summary>A program has just started. Raised on the tracing thread, so handlers must be quick.</summary>
+    public event Action<string>? Started;
 
     public Monitor(Traffic traffic, DnsMap dns) { _traffic = traffic; _dns = dns; }
 
@@ -128,8 +130,8 @@ public sealed class Monitor : IDisposable
             _net.EnableKernelProvider(KernelTraceEventParser.Keywords.NetworkTCPIP | KernelTraceEventParser.Keywords.Process | KernelTraceEventParser.Keywords.ImageLoad);
             var k = _net.Source.Kernel;
             // A short-lived program may be gone before its traffic is reported. Its path arrives with the image load event.
-            k.ProcessStart += e => AppPaths.Started(e.ProcessID);
-            k.ImageLoad += e => { if (e.FileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) AppPaths.Loaded(e.ProcessID, e.FileName); };
+            k.ProcessStart += e => { AppPaths.Started(e.ProcessID); if (AppPaths.OfProcess(e.ProcessID) is { } p) Started?.Invoke(p); };
+            k.ImageLoad += e => { if (e.FileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) { AppPaths.Loaded(e.ProcessID, e.FileName); Started?.Invoke(AppPaths.FromDevice(e.FileName)); } };
             k.TcpIpConnect += e => On(e.ProcessID, e.saddr, e.sport, e.daddr, e.dport, 6, 0, 0, true);
             k.TcpIpConnectIPV6 += e => On(e.ProcessID, e.saddr, e.sport, e.daddr, e.dport, 6, 0, 0, true);
             k.TcpIpSend += e => On(e.ProcessID, e.saddr, e.sport, e.daddr, e.dport, 6, 0, e.size);
@@ -151,7 +153,7 @@ public sealed class Monitor : IDisposable
             };
             Run(_names, "names");
             // Windows hands events over about once a second by default; rules need names sooner than that.
-            _flush = new Timer(_ => { try { _net?.Flush(); _names?.Flush(); } catch { /* session closing */ } }, null, 200, 200);
+            _flush = new Timer(_ => { try { _net?.Flush(); _names?.Flush(); } catch { /* session closing */ } }, null, 100, 100);
         }
         catch (Exception e) { Problem = "Live monitoring could not start: " + e.Message; }
         ThreadPool.QueueUserWorkItem(_ => Seed());
