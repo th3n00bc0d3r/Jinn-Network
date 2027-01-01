@@ -31,13 +31,18 @@ The pictures use invented traffic.
 
 ## Install
 
-Needs the [.NET 10 SDK](https://dotnet.microsoft.com/download) to build. In PowerShell as administrator, in this folder:
+1. Download the zip from the [latest release](https://github.com/th3n00bc0d3r/Jinn-Network/releases/latest) and extract it.
+2. Double-click `Install.cmd` and accept the administrator prompt. Windows may warn you first, because the program is not code-signed.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File install.ps1
-```
+This installs the app and its service in Program Files, shows its icon beside the clock at sign-in, and adds a Start menu entry. Install a newer version the same way; rules and history are kept.
 
-This installs the app and its service in Program Files, opens the tray icon at sign-in, and adds a Start menu entry. Run it again to update; rules and history are kept. To remove it, run `uninstall.ps1` the same way, with `-DeleteData` to delete rules and history too.
+To remove it, run `powershell -ExecutionPolicy Bypass -File uninstall.ps1` as administrator in that folder, with `-DeleteData` to delete rules and history too.
+
+The map needs the Microsoft Edge WebView2 Runtime, which Windows 11 includes.
+
+### Build it yourself
+
+With the [.NET 10 SDK](https://dotnet.microsoft.com/download), run `install.ps1` from the source folder to build and install, or `release.ps1` to make the zip.
 
 To try it without installing, build it and open `JinnNetwork.exe`. The firewall then runs inside the app and stops when you quit.
 
