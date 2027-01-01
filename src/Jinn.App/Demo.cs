@@ -24,13 +24,13 @@ static class Demo
             w.Show();
             for (int i = 0; i < 100 && !w.MapReady; i++) await Task.Delay(100);
             if (!w.MapReady) throw new InvalidOperationException("The map did not load.");
-            w.Expand(Edge); await Task.Delay(1500); await Shot(w, folder, "1-monitor");
+            w.Expand(Installer + @"\{5FC310F5-6FD2-4FC8-BC0A-11E5916671BF}\setup.exe"); w.Expand(Edge); await Task.Delay(1500); await Shot(w, folder, "1-monitor");
             w.List.SelectedItem = null; w.R2.IsChecked = true; await Task.Delay(1500); await Shot(w, folder, "2-history");
             foreach (var (p, n) in new[] { ("Rules", "3-rules"), ("Blocklists", "4-blocklists"), ("Settings", "5-settings") }) { w.Go(p); await Task.Delay(400); await Shot(w, folder, n); }
-            var al = new AlertWindow(e, new(Path.Combine(Environment.SystemDirectory, "curl.exe"), "telemetry.example.com", true, IPAddress.Parse("93.184.215.14"), 443, 6, "US"), 2); al.Show(); await Task.Delay(900); await Shot(al, folder, "6-alert"); al.Close();
+            var al = new AlertWindow(e, new(Path.Combine(Environment.SystemDirectory, "curl.exe"), "telemetry.example.com", true, IPAddress.Parse("93.184.215.14"), 443, 6, "US"), 2); al.Show(); await Task.Delay(900); await Shot(al, folder, "6-alert"); al.ShowOptions(true); await Task.Delay(300); await Shot(al, folder, "6-alert-options"); al.Close();
             var cc = new ControlCenter(e, () => { }) { Stay = true, ShowActivated = false }; cc.Show(); await Task.Delay(700); await Shot(cc, folder, "7-control-centre"); cc.Close();
             var ed = new RuleEditor(new Rule { App = Edge, Action = RuleAction.Deny, Scope = Scope.Domain, Target = "doubleclick.net" }, ["Home"]) { ShowActivated = false }; ed.Show(); await Task.Delay(400); await Shot(ed, folder, "8-editor"); ed.Close();
-            var q = Ui.ChooseWindow(w, "Ask about new connections?", "Apps without a rule will be held back until you decide.", ["Cancel", "Hold back every app", "Keep seen apps working"], out _); q.Show(); await Task.Delay(300); await Shot(q, folder, "9-question"); q.Close();
+            var q = Ui.ChooseWindow(w, "Turn on Active?", "A new app gets no internet access until you allow it in a notification.", ["Cancel", "Ask about every app", "Keep seen apps working"], out _); q.Show(); await Task.Delay(300); await Shot(q, folder, "9-question"); q.Close();
             w.AllowClose = true; w.Close();
         }
         catch (Exception x) { File.WriteAllText(Path.Combine(folder, "error.txt"), x.ToString()); code = 1; }
@@ -40,6 +40,9 @@ static class Demo
 
     static readonly string Edge = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), @"Microsoft\Edge\Application\msedge.exe");
 
+    /// <summary>An installer that runs from a new temporary folder each time.</summary>
+    const string Installer = @"C:\Users\Demo\AppData\Local\Temp";
+
     static void Fill(Engine e)
     {
         var sys = Environment.SystemDirectory; var win = Path.GetDirectoryName(sys)!; var rnd = new Random(7);
@@ -48,6 +51,7 @@ static class Demo
             (Edge, "www.youtube.com", "142.250.187.206", 443, 48_000_000, 900_000), (Edge, "www.bbc.co.uk", "212.58.233.254", 443, 3_200_000, 210_000), (Edge, "static.lemonde.fr", "80.247.225.1", 443, 1_400_000, 90_000), (Edge, "stats.g.doubleclick.net", "142.250.102.157", 443, 0, 0), (Edge, "www.abc.net.au", "203.2.218.214", 443, 900_000, 60_000),
             (Path.Combine(win, "explorer.exe"), "www.bing.com", "204.79.197.200", 443, 640_000, 120_000), (Path.Combine(sys, "svchost.exe"), "download.windowsupdate.com", "13.107.4.50", 80, 21_000_000, 340_000), (Path.Combine(sys, "svchost.exe"), "time.windows.com", "20.101.57.9", 123, 4_000, 4_000),
             (Path.Combine(sys, "curl.exe"), "registro.br", "200.160.2.3", 443, 420_000, 30_000), (Path.Combine(sys, "curl.exe"), "www.u-tokyo.ac.jp", "210.152.243.234", 443, 2_100_000, 50_000), (Path.Combine(sys, "OpenSSH", "ssh.exe"), "192.168.1.20", "192.168.1.20", 22, 180_000, 5_600_000), (Path.Combine(sys, "mstsc.exe"), "office.example.za", "196.25.1.1", 3389, 6_800_000, 1_900_000),
+            (Installer + @"\{5FC310F5-6FD2-4FC8-BC0A-11E5916671BF}\setup.exe", "downloads.example.com", "93.184.215.14", 443, 5_200_000, 40_000), (Installer + @"\{65A63583-340B-47D6-BC1B-5B879704F55E}\setup.exe", "downloads.example.com", "93.184.215.14", 443, 1_100_000, 20_000), (Installer + @"\{6B4BFAA6-9597-453D-9CFA-B2B6395345F0}\setup.exe", "www.example.com", "93.184.215.15", 443, 300_000, 9_000),
         ];
         foreach (var x in d) { var ip = IPAddress.Parse(x.Ip); if (x.Host != x.Ip) e.Dns.Add(x.Host, [ip]); if (x.In == 0) for (int i = 0; i < 14; i++) e.Traffic.Deny(x.App, ip, x.Port, 6); }
         for (int t = 0; t < 300; t++)

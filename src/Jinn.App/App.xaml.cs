@@ -8,7 +8,7 @@ namespace Jinn.App;
 public partial class App : Application
 {
     IEngine? _e; readonly CancellationTokenSource _stop = new(); MainWindow? _main; Forms.NotifyIcon? _tray; ControlCenter? _center; Mutex? _one; EventWaitHandle? _show;
-    readonly Queue<Ask> _asks = new(); AlertWindow? _alert; DateTime _told, _centerClosed;
+    Queue<Ask> _asks = new(); AlertWindow? _alert; DateTime _told, _centerClosed;
 
     protected override void OnStartup(StartupEventArgs a)
     {
@@ -25,7 +25,7 @@ public partial class App : Application
         ThreadPool.RegisterWaitForSingleObject(_show, (_, _) => Dispatcher.BeginInvoke(ShowMain), null, -1, false);
         try { int dir = Array.IndexOf(a.Args, "--data"); _e = Open(dir >= 0 ? Path.GetFullPath(a.Args[dir + 1]) : null); }
         catch (Exception e) { Ui.Choose(null, "Jinn Network could not start", e.Message, "Close"); Shutdown(1); return; }
-        _e.Changed += () => Dispatcher.BeginInvoke(TrayText);
+        _e.Changed += () => Dispatcher.BeginInvoke(() => { TrayText(); if (_alert != null && !Open(_alert.Ask)) _alert.Close(); });
         DispatcherUnhandledException += (_, x) => { if (x.Exception is EngineException) { x.Handled = true; Ui.Choose(_main, "That did not work", x.Exception.Message, "OK"); } };
         _ = Listen();
         Tray();
@@ -66,14 +66,20 @@ public partial class App : Application
         _main.Show(); if (_main.WindowState == WindowState.Minimized) _main.WindowState = WindowState.Normal; _main.Activate();
     }
 
+    /// <summary>Still needs an answer: Active is on and no rule covers it yet.</summary>
+    bool Open(Ask q) => _e!.Config.Mode == Mode.Ask && !_e.Paused && _e.Decide(q.App, q.HasName ? [q.Host] : [], q.Ip, q.Port, q.Protocol) == null;
+    static bool Same(Ask a, Ask b) => a.App.Equals(b.App, StringComparison.OrdinalIgnoreCase);
+
     void NextAsk()
     {
         if (_alert != null) return;
         while (_asks.TryDequeue(out var q))
         {
-            // An earlier answer may already cover this one.
-            if (_e!.Config.Mode != Mode.Ask || _e.Decide(q.App, q.HasName ? [q.Host] : [], q.Ip, q.Port, q.Protocol) != null) continue;
-            _alert = new AlertWindow(_e, q, _asks.Count); _alert.Closed += (_, _) => { _alert = null; NextAsk(); }; _alert.Show(); return;
+            if (!Open(q)) continue; // an earlier answer may already cover this one
+            var w = _alert = new AlertWindow(_e!, q, _asks.Where(x => !Same(x, q)).Select(x => x.App).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+            // "Decide later" is about the app, so do not go on with its other servers.
+            w.Closed += (_, _) => { _alert = null; if (w.Later) _asks = new(_asks.Where(x => !Same(x, q))); NextAsk(); };
+            w.Show(); return;
         }
     }
 
@@ -117,7 +123,7 @@ public partial class App : Application
         }
         catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }
     }
-    void TrayText() { if (_tray != null && _e != null) _tray.Text = "Jinn Network: " + (_e.Paused ? "paused" : _e.Problem != null ? "needs attention" : _e.Config.Mode switch { Mode.Allow => "allowing new connections", Mode.Ask => "asking about new connections", _ => "denying new connections" }); }
+    void TrayText() { if (_tray != null && _e != null) _tray.Text = "Jinn Network: " + (_e.Paused ? "paused" : _e.Problem != null ? "needs attention" : _e.Config.Mode switch { Mode.Allow => "passive, new apps are allowed", Mode.Ask => "active, new apps need your approval", _ => "new apps are denied" }); }
 
     void Quit()
     {

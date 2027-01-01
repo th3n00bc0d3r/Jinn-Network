@@ -74,9 +74,9 @@ public partial class MainWindow : Window
         bool seen = false;
         if (e.Config.Mode == Mode.Allow)
         {
-            int c = Ui.Choose(owner, m == Mode.Ask ? "Ask about new connections?" : "Block everything without a rule?",
-                "Apps without a rule will be held back" + (m == Mode.Ask ? " until you decide." : ", without asking you.") + "\n\nYou can keep the apps Jinn Network has already seen online working. Anything you already deny stays denied.",
-                "Cancel", "Hold back every app", "Keep seen apps working");
+            int c = Ui.Choose(owner, m == Mode.Ask ? "Turn on Active?" : "Block everything without a rule?",
+                (m == Mode.Ask ? "A new app gets no internet access until you allow it in a notification." : "Apps without a rule will be blocked, without asking you.") + "\n\nYou can keep the apps Jinn Network has already seen online working. Anything you already deny stays denied.",
+                "Cancel", m == Mode.Ask ? "Ask about every app" : "Block every app", "Keep seen apps working");
             if (c < 1) return;
             seen = c == 2;
         }
@@ -102,32 +102,52 @@ public partial class MainWindow : Window
         var q = Search.Text.Trim();
         var f = all.Where(x => _country == "" || x.Country == _country)
             .Where(x => q == "" || x.Host.Contains(q, StringComparison.OrdinalIgnoreCase) || x.App.Contains(q, StringComparison.OrdinalIgnoreCase) || Ui.App(x.App).Info.Name.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
-        var groups = f.GroupBy(x => x.App, StringComparer.OrdinalIgnoreCase).Select(g => (App: g.Key, Items: g.ToList(), Bytes: g.Sum(x => (double)x.In + x.Out), Last: g.Max(x => x.Last)));
-        groups = Sort.SelectedIndex switch { 1 => groups.OrderByDescending(g => g.Last), 2 => groups.OrderBy(g => Ui.App(g.App).Info.Name, StringComparer.CurrentCultureIgnoreCase), _ => groups.OrderByDescending(g => g.Bytes) };
-        var list = groups.ToList(); double max = Math.Max(1, list.Count == 0 ? 1 : list.Max(g => g.Bytes));
+        var list = Sorted(f.GroupBy(x => Ui.App(x.App).Group)); double max = Math.Max(1, list.Count == 0 ? 1 : list.Max(g => g.Bytes));
         var rules = _e.Rules(); var now = DateTime.UtcNow; var want = new List<Row>(); var old = _rows.ToDictionary(r => r.Key);
 
         foreach (var g in list)
         {
-            var look = Ui.App(g.App); bool open = _open.Contains(g.App) || q != "" && list.Count < 6;
-            double rate = g.Items.Sum(x => x.RateIn + x.RateOut); long denied = g.Items.Sum(x => x.Denied);
-            var r = Take(AppKey(g.App), g.App, null);
-            r.Name = look.Info.Name; r.Icon = look.Icon; r.Chevron = open ? "\uE70D" : "\uE76C";
-            r.Sub = $"{g.Items.Count} server{(g.Items.Count == 1 ? "" : "s")}" + (rate > 50 ? $", {Ui.Rate(rate)}" : denied > 0 ? $", {denied} denied" : "");
-            Fill(r, g.Items, max); var w = _e.WholeApp(g.App); Ink(r, w?.Action, w != null);
+            var copies = Sorted(g.Items.GroupBy(x => x.App, StringComparer.OrdinalIgnoreCase));
+            if (copies.Count == 1) { AddApp(copies[0].Key, copies[0].Items, 0, null); continue; }
+            var paths = copies.Select(c => c.Key).ToArray(); var r = Take("g|" + g.Key, paths[0], null, 0, paths); bool open = IsOpen(r);
+            var look = Ui.App(paths[0]); r.Name = look.Info.Name; r.Icon = look.Icon; r.Chevron = open ? "\uE70D" : "\uE76C";
+            r.Sub = $"{paths.Length} copies, {Servers(g.Items)}";
+            Fill(r, g.Items, max); var acts = paths.Select(p => _e.WholeApp(p)?.Action).Distinct().ToList(); Ink(r, acts.Count == 1 ? acts[0] : null, acts.Count == 1);
             want.Add(r);
             if (!open) continue;
-            var hosts = Sort.SelectedIndex switch { 1 => g.Items.OrderByDescending(x => x.Last), 2 => g.Items.OrderBy(x => x.Host), _ => g.Items.OrderByDescending(x => x.In + x.Out) };
+            var names = Apps.CopyNames(paths);
+            foreach (var c in copies) AddApp(c.Key, c.Items, 1, names[c.Key]);
+        }
+
+        void AddApp(string app, List<Flow> items, int level, string? name)
+        {
+            var look = Ui.App(app); var r = Take(AppKey(app), app, null, level, [app]); bool open = IsOpen(r);
+            r.Name = name ?? look.Info.Name; r.Icon = look.Icon; r.Chevron = open ? "\uE70D" : "\uE76C"; r.Sub = Servers(items);
+            Fill(r, items, max); var w = _e.WholeApp(app); Ink(r, w?.Action, w != null);
+            want.Add(r);
+            if (!open) return;
+            var hosts = Sort.SelectedIndex switch { 1 => items.OrderByDescending(x => x.Last), 2 => items.OrderBy(x => x.Host), _ => items.OrderByDescending(x => x.In + x.Out) };
             foreach (var x in hosts.Take(200))
             {
-                var h = Take(HostKey(g.App, x.Host), g.App, x.Host); h.Flow = x;
+                var h = Take(HostKey(app, x.Host), app, x.Host, level + 1, [app]); h.Flow = x;
                 h.Name = x.Host; h.Chevron = "";
                 h.Sub = Ui.Country(x.Country) + (x.RateIn + x.RateOut > 50 ? $", {Ui.Rate(x.RateIn + x.RateOut)}" : x.Denied > 0 ? $", {x.Denied} denied" : x.Last > DateTime.MinValue ? $", {Ui.Ago(x.Last)}" : "");
                 Fill(h, [x], max);
-                var best = RuleSet.Decide(rules.Where(k => k.ActiveAt(now, _e.Config.ActiveProfile)), g.App, [x.Host], x.Ip, x.Port, x.Protocol);
+                var best = RuleSet.Decide(rules.Where(k => k.ActiveAt(now, _e.Config.ActiveProfile)), app, [x.Host], x.Ip, x.Port, x.Protocol);
                 Ink(h, best?.Action, best is { Scope: Scope.Host } && best.App != "");
                 want.Add(h);
             }
+        }
+        bool IsOpen(Row r) => _open.Contains(r.Key) || q != "" && list.Count < 6;
+        List<(string Key, List<Flow> Items, double Bytes)> Sorted(IEnumerable<IGrouping<string, Flow>> groups)
+        {
+            var x = groups.Select(g => (g.Key, Items: g.ToList(), Bytes: g.Sum(v => (double)v.In + v.Out)));
+            return [.. Sort.SelectedIndex switch { 1 => x.OrderByDescending(g => g.Items.Max(v => v.Last)), 2 => x.OrderBy(g => Ui.App(g.Items[0].App).Info.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(g => g.Key), _ => x.OrderByDescending(g => g.Bytes) }];
+        }
+        static string Servers(List<Flow> x)
+        {
+            int n = x.Select(v => v.Host).Distinct().Count(); double rate = x.Sum(v => v.RateIn + v.RateOut); long denied = x.Sum(v => v.Denied);
+            return $"{n} server{(n == 1 ? "" : "s")}" + (rate > 50 ? $", {Ui.Rate(rate)}" : denied > 0 ? $", {denied} denied" : "");
         }
         // Change the visible list as little as possible, so scrolling and selection stay put.
         var keep = want.Select(r => r.Key).ToHashSet();
@@ -141,7 +161,8 @@ public partial class MainWindow : Window
         Empty.Visibility = _rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         Empty.Text = q != "" || _country != "" ? "Nothing matches the search." : _range == 0 ? "Waiting for network activity…" : "No history for this period yet.";
 
-        Row Take(string key, string app, string? host) => old.TryGetValue(key, out var r) ? r : new Row { Key = key, App = app, Host = host };
+        // An app gains a level when a second copy of it appears, and a fresh row then picks up the new indent.
+        Row Take(string key, string app, string? host, int level, string[] apps) { var r = old.TryGetValue(key, out var o) && o.Level == level ? o : new Row { Key = key, App = app, Host = host, Level = level }; r.Apps = apps; return r; }
         static void Fill(Row r, List<Flow> x, double max)
         {
             double i = x.Sum(v => (double)v.In), o = x.Sum(v => (double)v.Out); r.Bytes = i + o; r.Last = x.Max(v => v.Last);
@@ -160,8 +181,8 @@ public partial class MainWindow : Window
     void ExpandClick(object s, RoutedEventArgs e) => Toggle((Row)((FrameworkElement)s).DataContext);
     void RowDouble(object s, MouseButtonEventArgs e) { if (List.SelectedItem is Row r) Toggle(r); }
     void RowKey(object s, KeyEventArgs e) { if (e.Key is Key.Left or Key.Right or Key.Enter && List.SelectedItem is Row r) { Toggle(r); e.Handled = true; } }
-    void Toggle(Row r) { if (r.Host != null) return; if (!_open.Remove(r.App)) _open.Add(r.App); Refresh(); }
-    public void Expand(string app) { _open.Add(app); Refresh(); List.SelectedItem = _rows.FirstOrDefault(r => r.App == app); }
+    void Toggle(Row r) { if (r.Host != null) return; if (!_open.Remove(r.Key)) _open.Add(r.Key); Refresh(); }
+    public void Expand(string app) { _open.Add(AppKey(app)); _open.Add("g|" + Ui.AppNow(app).Group); Refresh(); List.SelectedItem = _rows.FirstOrDefault(r => r.Key == AppKey(app)); }
     void RowSelected(object s, SelectionChangedEventArgs e) { _inspected = "?"; if (!_settling) { ShowInspector(_range == 0 ? _e.Flows() : _history); if (_range > 0) { _historyAt = default; LoadHistory(); } } }
     void RowAllow(object s, RoutedEventArgs e) => Set((Row)((FrameworkElement)s).DataContext, RuleAction.Allow);
     void RowDeny(object s, RoutedEventArgs e) => Set((Row)((FrameworkElement)s).DataContext, RuleAction.Deny);
@@ -170,6 +191,13 @@ public partial class MainWindow : Window
     void Set(Row r, RuleAction a)
     {
         if (r.App == "Unknown process") { Ui.Choose(this, "This app could not be identified", "It had already closed when Windows reported its traffic, so there is no program file to make a rule for.", "OK"); return; }
+        if (r.Apps.Length > 1)
+        {
+            var have = _e.Rules().Where(x => !x.BuiltIn && x.Action == a && x is { Scope: Scope.AnyServer, Port: 0, Protocol: 0 } && r.Has(x.App)).ToList();
+            var todo = r.Apps.Where(p => !have.Any(x => x.App.Equals(p, StringComparison.OrdinalIgnoreCase))).ToList();
+            if (todo.Count == 0) _e.Remove(have.Select(x => x.Id)); else foreach (var p in todo) _e.Put(new Rule { App = p, Action = a });
+            return;
+        }
         var rule = new Rule { App = r.App, Action = a };
         if (r.Host != null) (rule.Scope, rule.Target) = System.Net.IPAddress.TryParse(r.Host, out _) ? (Scope.Address, r.Host) : (Scope.Host, r.Host);
         var same = _e.Rules().FirstOrDefault(x => !x.BuiltIn && x.Action == a && x.Scope == rule.Scope && x.Target == rule.Target && x is { Port: 0, Protocol: 0 } && x.App.Equals(r.App, StringComparison.OrdinalIgnoreCase));
@@ -180,7 +208,7 @@ public partial class MainWindow : Window
 
     void LoadHistory()
     {
-        var app = (List.SelectedItem as Row)?.App ?? "";
+        var sel = List.SelectedItem as Row; var app = sel?.Key ?? ""; string[] apps = sel?.Apps ?? [""];
         if (_historyBusy || DateTime.UtcNow - _historyAt < TimeSpan.FromSeconds(30) && _historyFor == app) return;
         _historyBusy = true; int range = _range;
         Task.Run(() =>
@@ -189,7 +217,7 @@ public partial class MainWindow : Window
             long from = Store.Hour(start.ToUniversalTime());
             var flows = _e.Totals(from).Select(u => new Flow { App = u.App, Host = u.Host, Country = u.Country, In = u.In, Out = u.Out, Conns = u.Conns, Denied = u.Denied, Ip = System.Net.IPAddress.TryParse(u.Host, out var ip) ? ip : System.Net.IPAddress.None }).ToList();
             var chart = new (double, double)[count];
-            foreach (var (h, i, o) in _e.Hours(from, app))
+            foreach (var (h, i, o) in apps.SelectMany(x => _e.Hours(from, x)))
             {
                 var t = DateTimeOffset.FromUnixTimeSeconds(h * 3600).LocalDateTime;
                 int k = range == 1 ? (int)Math.Floor((t - start).TotalHours + .001) : range == 2 ? (t.Date - start).Days : (t.Year - start.Year) * 12 + t.Month - start.Month;
@@ -251,8 +279,8 @@ public partial class MainWindow : Window
     void SendMap(List<Flow> flows)
     {
         if (!_mapReady) return;
-        var app = (List.SelectedItem as Row)?.App; var now = DateTime.UtcNow;
-        var countries = flows.Where(f => f.Country is not ("" or "LAN") && (app == null || f.App.Equals(app, StringComparison.OrdinalIgnoreCase))).GroupBy(f => f.Country)
+        var sel = List.SelectedItem as Row; var now = DateTime.UtcNow;
+        var countries = flows.Where(f => f.Country is not ("" or "LAN") && (sel == null || sel.Has(f.App))).GroupBy(f => f.Country)
             .Select(g => new { cc = g.Key, @in = g.Sum(f => f.In), @out = g.Sum(f => f.Out), denied = g.Sum(f => f.Denied), hosts = g.Select(f => f.Host).Distinct().Count(), live = _range == 0 && g.Any(f => now - f.Last < TimeSpan.FromSeconds(6)) });
         var json = JsonSerializer.Serialize(new { home = Home, selected = _country, countries });
         if (json == _mapSent) return;
@@ -276,7 +304,7 @@ public partial class MainWindow : Window
             p.Add(Ui.Text("Overview", "H"));
             p.Add(Ui.Text(_range == 0 ? "Since Jinn Network started" : _range == 1 ? "Last 24 hours" : _range == 2 ? "Last 30 days" : "Last 12 months", "M", new(0, 2, 0, 12)));
             Fact("Downloaded", Ui.Bytes(flows.Sum(f => (double)f.In))); Fact("Uploaded", Ui.Bytes(flows.Sum(f => (double)f.Out)));
-            Fact("Apps", flows.Select(f => f.App.ToLowerInvariant()).Distinct().Count().ToString()); Fact("Servers", flows.Select(f => f.Host).Distinct().Count().ToString()); Fact("Denied attempts", flows.Sum(f => f.Denied).ToString("N0"));
+            Fact("Apps", flows.Select(f => Ui.App(f.App).Group).Distinct().Count().ToString()); Fact("Servers", flows.Select(f => f.Host).Distinct().Count().ToString()); Fact("Denied attempts", flows.Sum(f => f.Denied).ToString("N0"));
             Fact("Network", _e.NetworkName == "" ? "Not connected" : _e.NetworkName); if (_e.Config.ActiveProfile != "") Fact("Profile", _e.Config.ActiveProfile);
             p.Add(Ui.Text("Top countries", "Cap"));
             var top = flows.Where(f => f.Country is not ("" or "LAN")).GroupBy(f => f.Country).Select(g => (g.Key, B: g.Sum(f => (double)f.In + f.Out))).OrderByDescending(x => x.B).Take(6).ToList();
@@ -288,14 +316,14 @@ public partial class MainWindow : Window
             if (top.Count == 0) p.Add(Ui.Text("None yet", "M"));
             return;
         }
-        var look = Ui.App(row.App); var mine = flows.Where(f => f.App.Equals(row.App, StringComparison.OrdinalIgnoreCase) && (row.Host == null || f.Host == row.Host)).ToList();
-        string sig = $"{row.Key}|{look.Icon != null}|{mine.Sum(f => f.In + f.Out)}|{mine.Sum(f => f.Denied)}|{_range}";
+        var look = Ui.App(row.App); var mine = flows.Where(f => row.Has(f.App) && (row.Host == null || f.Host == row.Host)).ToList();
+        string sig = $"{row.Key}|{row.Apps.Length}|{look.Icon != null}|{mine.Sum(f => f.In + f.Out)}|{mine.Sum(f => f.Denied)}|{_range}";
         if (sig == _inspected) return;
         _inspected = sig; p.Clear();
         var head = new DockPanel(); head.Children.Add(new Image { Source = look.Icon, Width = 44, Height = 44, Margin = new(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Top });
         var ht = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; ht.Children.Add(Ui.Text(row.Host ?? look.Info.Name, "", null, true)); ((TextBlock)ht.Children[0]).FontSize = 16; ((TextBlock)ht.Children[0]).FontWeight = FontWeights.SemiBold;
         ht.Children.Add(Ui.Text(row.Host != null ? "used by " + look.Info.Name : look.Info.Company, "M")); head.Children.Add(ht); p.Add(head);
-        p.Add(Ui.Text(row.Host == null ? "All connections of this app" : "This app and this server", "Cap"));
+        p.Add(Ui.Text(row.Apps.Length > 1 ? $"All {row.Apps.Length} copies of this app" : row.Host == null ? "All connections of this app" : "This app and this server", "Cap"));
         p.Add(Pair(() => Set(row, RuleAction.Allow), () => Set(row, RuleAction.Deny), row.AllowInk == Ui.Brush("Good"), row.DenyInk == Ui.Brush("Bad")));
         if (row.Host != null && Names.IsHostname(row.Host))
         {
@@ -312,11 +340,12 @@ public partial class MainWindow : Window
         {
             p.Add(Ui.Text("Program", "Cap")); p.Add(Ui.Text(Ui.SignerText(look.Info), "", new(0, 0, 0, 4), true));
             if (look.Info.Version != "") Fact("Version", look.Info.Version);
-            p.Add(Ui.Text(row.App, "M", new(0, 4, 0, 0), true));
+            foreach (var x in row.Apps.Take(8)) p.Add(Ui.Text(x, "M", new(0, 4, 0, 0), true));
+            if (row.Apps.Length > 8) p.Add(Ui.Text($"and {row.Apps.Length - 8} more", "M", new(0, 4, 0, 0)));
         }
         p.Add(Ui.Text("Rules", "Cap"));
-        var rules = _e.Rules().Where(r => r.App.Equals(row.App, StringComparison.OrdinalIgnoreCase)).ToList();
-        if (rules.Count == 0) p.Add(Ui.Text(_e.Config.Mode == Mode.Allow ? "No rules. New connections are allowed." : _e.Config.Mode == Mode.Ask ? "No rules. You will be asked." : "No rules. New connections are blocked.", "M", null, true));
+        var rules = _e.Rules().Where(r => row.Has(r.App)).ToList();
+        if (rules.Count == 0) p.Add(Ui.Text(_e.Config.Mode == Mode.Allow ? "No rules. Passive lets it connect until you deny it." : _e.Config.Mode == Mode.Ask ? "No rules. Blocked until you allow it." : "No rules. New connections are blocked.", "M", null, true));
         foreach (var r in rules.OrderByDescending(r => r.Rank).Take(12))
         {
             var d = new DockPanel { Margin = new(0, 3, 0, 3), ToolTip = Ui.Describe(r), Background = Brushes.Transparent }; d.Children.Add(new TextBlock { Text = r.Action == RuleAction.Allow ? "\uE73E" : "\uE711", Style = (Style)FindResource("G"), Foreground = Ui.Brush(r.Action == RuleAction.Allow ? "Good" : "Bad"), Margin = new(0, 0, 8, 0) }); d.Children.Add(Ui.Text((r.Action == RuleAction.Allow ? "Allow: " : "Deny: ") + Ui.Describe(r))); p.Add(d);
@@ -441,7 +470,7 @@ public partial class MainWindow : Window
         var cl = Ui.Button("Clear history", () => { if (Ui.Choose(this, "Clear all traffic history?", "Rules and settings stay. This cannot be undone.", "Cancel", "Clear history") == 1) { _e.ClearHistory(); _historyAt = default; } }); cl.HorizontalAlignment = HorizontalAlignment.Left; h.Children.Add(cl); Card("History", h);
 
         var k = new StackPanel();
-        foreach (var s in new[] { _e.IsService ? "Protection runs as a Windows service, from start-up and also while this window is closed. In Ask mode, apps without a rule stay blocked until you open Jinn Network and decide." : "Protection runs while Jinn Network is open or in the tray. Quitting removes every filter. Install it to keep protection on all the time.", "A blocked app is refused at once rather than paused, so after you allow it the app may need to try again.", "Windows filters by address. Rules for a name apply once Windows has looked that name up, and apps with their own encrypted DNS can hide names.", "Ask and Deny apply to outgoing connections. Windows Firewall still guards incoming ones." }) k.Children.Add(Ui.Text(s, "M", new(0, 0, 0, 6), true));
+        foreach (var s in new[] { _e.IsService ? "Protection runs as a Windows service, from start-up and also while this window is closed. In Active, apps without a rule stay blocked until you open Jinn Network and decide." : "Protection runs while Jinn Network is open or in the tray. Quitting removes every filter. Install it to keep protection on all the time.", "A blocked app is refused at once rather than paused, so after you allow it the app may need to try again.", "Windows filters by address. Rules for a name apply once Windows has looked that name up, and apps with their own encrypted DNS can hide names.", "Ask and Deny apply to outgoing connections. Windows Firewall still guards incoming ones." }) k.Children.Add(Ui.Text(s, "M", new(0, 0, 0, 6), true));
         Card("Good to know", k);
         var ab = new StackPanel(); ab.Children.Add(Ui.Text($"Jinn Network {typeof(Engine).Assembly.GetName().Version!.ToString(3)}, {_e.FilterCount} filters active")); ab.Children.Add(Ui.Text("Map: Leaflet (BSD 2-Clause). Country shapes: Natural Earth. IP Geolocation by DB-IP, https://db-ip.com (CC BY 4.0). Locations are by country and approximate.", "M", new(0, 4, 0, 0), true)); Card("About", ab);
         void Card(string title, UIElement body) { var s = new StackPanel(); var t = Ui.Text(title, "", new(0, 0, 0, 12)); t.FontWeight = FontWeights.SemiBold; t.FontSize = 14; s.Children.Add(t); s.Children.Add(body); p.Add(new Border { Style = (Style)FindResource("Card"), Child = s, Margin = new(0, 0, 0, 12) }); }

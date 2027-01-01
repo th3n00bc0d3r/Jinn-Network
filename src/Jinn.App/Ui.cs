@@ -64,7 +64,7 @@ public static class Ui
         : "Not signed: the publisher is unknown";
 
     // ---- app details are read away from the UI thread, then shown on the next refresh
-    public sealed record Look(AppInfo Info, ImageSource? Icon);
+    public sealed record Look(AppInfo Info, ImageSource? Icon) { public string Group { get; } = Apps.GroupKey(Info); }
     static readonly ConcurrentDictionary<string, Look> Looks = new(StringComparer.OrdinalIgnoreCase);
     static readonly ConcurrentDictionary<string, bool> Loading = new(StringComparer.OrdinalIgnoreCase);
     public static Look App(string path)
@@ -131,7 +131,11 @@ public static class Ui
 /// <summary>A line in the connection list: an app, or one of its servers.</summary>
 public sealed class Row : INotifyPropertyChanged
 {
-    public required string Key, App; public string? Host; public Flow? Flow;
+    public required string Key, App; public string? Host;
+    /// <summary>The program files this row stands for. More than one when it groups copies of an app.</summary>
+    public string[] Apps = []; public int Level;
+    public bool Has(string app) => Apps.Contains(app, StringComparer.OrdinalIgnoreCase);
+    public string Tip => Host ?? (Apps.Length > 1 ? Name : App); public Flow? Flow;
     public double Bytes; public DateTime Last;
     public event PropertyChangedEventHandler? PropertyChanged;
     readonly Dictionary<string, object?> _v = [];
@@ -146,7 +150,7 @@ public sealed class Row : INotifyPropertyChanged
     public string Chevron { get => Get<string>(); set => Set(value); }
     public Brush AllowInk { get => Get<Brush>(); set => Set(value); }
     public Brush DenyInk { get => Get<Brush>(); set => Set(value); }
-    public GridLength Indent => new(Host == null ? 22 : 44);
+    public GridLength Indent => new(22 * (Level + 1));
 }
 
 /// <summary>Download above the line, upload below it, on one shared scale.</summary>

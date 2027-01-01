@@ -141,7 +141,7 @@ public sealed class Engine : IEngine
                 .Distinct(StringComparer.OrdinalIgnoreCase).Where(File.Exists).ToList();
             lock (_gate)
                 foreach (var a in apps.Where(a => !Config.Rules.Any(r => r.App.Equals(a, StringComparison.OrdinalIgnoreCase) && r.Scope == Scope.AnyServer)))
-                    Config.Rules.Add(new Rule { App = a, Action = RuleAction.Allow, Signer = Apps.Get(a).Signer, Note = "Already in use when asking was turned on" });
+                    Config.Rules.Add(new Rule { App = a, Action = RuleAction.Allow, Signer = Apps.Get(a).Signer, Note = "Already in use when Active or Deny was turned on" });
         }
         Update(c => c.Mode = m);
     }
@@ -258,7 +258,13 @@ public sealed class Engine : IEngine
         var file = Path.GetFileName(app);
         var old = Rules().Where(r => r.Signer == signer && r.App != "" && !r.BuiltIn && !File.Exists(r.App) && Path.GetFileName(r.App).Equals(file, StringComparison.OrdinalIgnoreCase)).ToList();
         if (old.Count == 0) return false;
-        Update(_ => { foreach (var r in old) r.App = app; });
+        Update(c =>
+        {
+            foreach (var r in old) r.App = app;
+            // Several old copies may have had the same rule. One is enough.
+            var extra = old.Except(old.DistinctBy(r => (r.Action, r.Scope, r.Target, r.Port, r.Protocol, r.Direction, r.Profile, r.Enabled, r.Expires, r.Session))).ToHashSet();
+            c.Rules.RemoveAll(extra.Contains);
+        });
         return true;
     }
 

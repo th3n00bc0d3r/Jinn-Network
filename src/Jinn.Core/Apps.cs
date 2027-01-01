@@ -73,7 +73,7 @@ public static unsafe class AppPaths
 public sealed record AppInfo(string Path, string Name, string Company, string Version, string? Signer, bool Trusted);
 
 /// <summary>Display name and verified publisher of a program file, cached until the file changes.</summary>
-public static unsafe class Apps
+public static unsafe partial class Apps
 {
     static readonly ConcurrentDictionary<string, (long Stamp, AppInfo Info)> Cache = new(StringComparer.OrdinalIgnoreCase);
 
@@ -106,6 +106,31 @@ public static unsafe class Apps
         var info = new AppInfo(path, name, company, version, signer, ok);
         Cache[path] = (stamp, info);
         return info;
+    }
+
+    /// <summary>
+    /// The same for every copy of one app, wherever its program file is. Installers, for example, run from a new temporary folder each time.
+    /// An unsigned file can claim any name, so it never shares a key with a signed one.
+    /// </summary>
+    public static string GroupKey(AppInfo i) => (i.Signer != null ? $"signed|{i.Name}|{i.Signer}"
+        : i.Company != "" && i.Path != AppPaths.System ? $"unsigned|{i.Name}|{i.Company}|{Path.GetFileName(i.Path)}"
+        : "file|" + RandomFolder().Replace(i.Path, @"\Temp\*\")).ToLowerInvariant();
+    /// <summary>A temporary folder named by chance: a GUID, or a name like 1d2pt5ru.32y.</summary>
+    [System.Text.RegularExpressions.GeneratedRegex(@"\\Temp\\(?:[^\\]*(?:[0-9a-f]{32}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})[^\\]*|[0-9a-z]{8}\.[0-9a-z]{3})\\", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex RandomFolder();
+
+    /// <summary>Short names for copies of one app: the first folder in which they differ, and the file.</summary>
+    public static Dictionary<string, string> CopyNames(IReadOnlyList<string> paths)
+    {
+        var parts = paths.Select(p => p.Split('\\')).ToList(); int shortest = parts.Min(p => p.Length), same = 0;
+        while (same < shortest - 1 && parts.All(p => p[same].Equals(parts[0][same], StringComparison.OrdinalIgnoreCase))) same++;
+        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < paths.Count; i++)
+        {
+            var p = parts[i]; int left = p.Length - 1 - same;
+            names[paths[i]] = left <= 0 ? p[^1] : p[same] + (left > 1 ? @"\…\" : @"\") + p[^1];
+        }
+        return names;
     }
 
     static string NameFrom(string p) => p == "" ? "Any app" : Path.GetFileNameWithoutExtension(p) is { Length: > 0 } n ? n : p;

@@ -82,6 +82,19 @@ public sealed class LiveAskTests : LiveBase
     }
 
     [Fact]
+    public void AllowingTheAppOpensEveryServerAndPassiveNeedsNoAnswer()
+    {
+        _e.SetMode(Mode.Ask, false); Thread.Sleep(400);
+        Assert.NotEqual(0, Curl("https://example.com/"));
+        _e.SetMode(Mode.Allow, false); Thread.Sleep(400);
+        Assert.Equal(0, Curl("https://example.com/"));
+        _e.SetMode(Mode.Ask, false); Thread.Sleep(400);
+        Assert.NotEqual(0, Curl("https://example.com/"));
+        _e.Put(new Rule { App = _curl, Action = RuleAction.Allow }); Thread.Sleep(400);
+        Assert.Equal(0, Curl("https://example.com/")); Assert.Equal(0, Curl("https://www.wikipedia.org/"));
+    }
+
+    [Fact]
     public void DenyCutsARunningDownload()
     {
         using var p = Process.Start(new ProcessStartInfo(_curl, "-s -o NUL -m 20 --limit-rate 50k https://speed.cloudflare.com/__down?bytes=20000000") { CreateNoWindow = true })!;

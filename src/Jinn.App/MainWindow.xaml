@@ -17,10 +17,10 @@
           <Button Style="{StaticResource WinBtn}" Content="&#xE921;" Click="Minimise" ToolTip="Minimise"/><Button Style="{StaticResource WinBtn}" Content="&#xE922;" Click="Maximise" ToolTip="Maximise"/><Button Style="{StaticResource WinBtn}" Content="&#xE8BB;" Click="CloseClick" ToolTip="Close to the icon beside the clock"/>
         </StackPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,14,0" HorizontalAlignment="Right">
-          <TextBlock Style="{StaticResource M}" Text="New connections" VerticalAlignment="Center" Margin="0,0,10,0"/>
+          <TextBlock Style="{StaticResource M}" Text="New apps" VerticalAlignment="Center" Margin="0,0,10,0"/>
           <Border Style="{StaticResource SegBox}"><StackPanel Orientation="Horizontal">
-            <RadioButton x:Name="ModeAllow" Style="{StaticResource Seg}" GroupName="mode" Content="Allow" Tag="#1E7A33" Click="ModeClick" ToolTip="Let new connections through and show them here. Deny rules still apply."/>
-            <RadioButton x:Name="ModeAsk" Style="{StaticResource Seg}" GroupName="mode" Content="Ask me" Tag="#2472C8" Click="ModeClick" ToolTip="Hold back apps without a rule and ask you."/>
+            <RadioButton x:Name="ModeAllow" Style="{StaticResource Seg}" GroupName="mode" Content="Passive" Tag="#1E7A33" Click="ModeClick" ToolTip="New apps work normally until you deny them here."/>
+            <RadioButton x:Name="ModeAsk" Style="{StaticResource Seg}" GroupName="mode" Content="Active" Tag="#2472C8" Click="ModeClick" ToolTip="New apps have no internet access until you allow them in a notification."/>
             <RadioButton x:Name="ModeDeny" Style="{StaticResource Seg}" GroupName="mode" Content="Deny" Tag="#B23C40" Click="ModeClick" ToolTip="Block apps without a rule, silently."/>
           </StackPanel></Border>
         </StackPanel>
@@ -40,9 +40,9 @@
             <ListBox.ItemTemplate><DataTemplate>
               <Grid Height="36" Background="Transparent">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="{Binding Indent}"/><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="82"/><ColumnDefinition Width="56"/></Grid.ColumnDefinitions>
-                <Button x:Name="Ex" Style="{StaticResource Quiet}" Padding="0" Width="20" Click="ExpandClick" Focusable="False" HorizontalAlignment="Left"><TextBlock Style="{StaticResource G}" Text="{Binding Chevron}" FontSize="9" Foreground="{StaticResource Muted}"/></Button>
+                <Button x:Name="Ex" Style="{StaticResource Quiet}" Padding="0" Width="20" Click="ExpandClick" Focusable="False" HorizontalAlignment="Right"><TextBlock Style="{StaticResource G}" Text="{Binding Chevron}" FontSize="9" Foreground="{StaticResource Muted}"/></Button>
                 <Image Grid.Column="1" Source="{Binding Icon}" Width="24" Height="24" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="HighQuality"/>
-                <StackPanel Grid.Column="2" VerticalAlignment="Center"><TextBlock Text="{Binding Name}" ToolTip="{Binding Name}"/><TextBlock Style="{StaticResource M}" FontSize="11" Text="{Binding Sub}"/></StackPanel>
+                <StackPanel Grid.Column="2" VerticalAlignment="Center"><TextBlock Text="{Binding Name}" ToolTip="{Binding Tip}"/><TextBlock Style="{StaticResource M}" FontSize="11" Text="{Binding Sub}"/></StackPanel>
                 <StackPanel Grid.Column="3" VerticalAlignment="Center" Margin="6,0,8,0"><TextBlock Text="{Binding Total}" FontSize="12" HorizontalAlignment="Right"/>
                   <Grid Height="3" Margin="0,4,0,0"><Border Background="#232C3D" CornerRadius="1.5"/><StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><Border Width="{Binding InW}" Background="{StaticResource Accent}" CornerRadius="1.5"/><Border Width="{Binding OutW}" Background="{StaticResource Up}" CornerRadius="1.5" Margin="1,0,0,0"/></StackPanel></Grid></StackPanel>
                 <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">

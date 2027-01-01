@@ -9,10 +9,13 @@ namespace Jinn.App;
 
 public partial class AlertWindow : Window
 {
-    readonly Ask _a; readonly IEngine _e; readonly List<Rule> _choices = [];
+    readonly IEngine _e; readonly List<Rule> _choices = [];
+    public Ask Ask { get; }
+    /// <summary>Closed with "Decide later": the app stays blocked and is asked about again when it next tries.</summary>
+    public bool Later { get; private set; }
     public AlertWindow(IEngine e, Ask a, int waiting)
     {
-        _e = e; _a = a; InitializeComponent();
+        _e = e; Ask = a; InitializeComponent();
         var l = Ui.AppNow(a.App); Ico.Source = l.Icon; AppName.Text = l.Info.Name; Host.Text = a.Host;
         Detail.Text = $"{Ui.Endpoint(a.Protocol, a.Port)}, {Ui.Country(a.Country)}" + (a.HasName ? $", {a.Ip}" : "");
         Signer.Text = Ui.SignerText(l.Info); if (l.Info.Signer == null && a.App != AppPaths.System && !a.App.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows), StringComparison.OrdinalIgnoreCase)) Signer.Foreground = Ui.Brush("Warn");
@@ -31,13 +34,17 @@ public partial class AlertWindow : Window
         }
         else Option($"Only {a.Ip}", Scope.Address, a.Ip.ToString());
         if (a.Port != 0) Option($"Any server, but only {Ui.Endpoint(a.Protocol, a.Port)}", Scope.AnyServer, "", a.Port, a.Protocol is 6 or 17 ? a.Protocol : 0);
-        ((RadioButton)Scopes.Children[Math.Min(1, Scopes.Children.Count - 1)]).IsChecked = true;
-        Foot.Text = waiting > 0 ? $"{waiting} more waiting" : "The connection is blocked until you decide.";
+        ((RadioButton)Scopes.Children[0]).IsChecked = true; // the plain Allow and Deny are about the whole app
+        Foot.Text = waiting > 0 ? $"Blocked until you decide. {waiting} more waiting." : "Blocked until you decide.";
         // A window that appears under a moving mouse must not be answered by accident.
         AllowBtn.IsEnabled = DenyBtn.IsEnabled = false;
         var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) }; t.Tick += (_, _) => { t.Stop(); AllowBtn.IsEnabled = DenyBtn.IsEnabled = true; }; t.Start();
-        Loaded += (_, _) => { var w = SystemParameters.WorkArea; Left = w.Left + (w.Width - ActualWidth) / 2; Top = w.Top + 40; };
+        Loaded += (_, _) => { Place(); System.Media.SystemSounds.Asterisk.Play(); }; SizeChanged += (_, _) => Place();
     }
+    /// <summary>Above the clock, where Windows shows its own notifications.</summary>
+    void Place() { var w = SystemParameters.WorkArea; Left = w.Right - ActualWidth - 4; Top = w.Bottom - ActualHeight - 4; }
+    public void ShowOptions(bool on) { More.Visibility = on ? Visibility.Visible : Visibility.Collapsed; MoreBtn.Content = on ? "Fewer options" : "Options"; }
+    void MoreClick(object s, RoutedEventArgs e) => ShowOptions(More.Visibility != Visibility.Visible);
     void Answer(RuleAction action)
     {
         int i = Scopes.Children.Cast<RadioButton>().ToList().FindIndex(r => r.IsChecked == true); var r = _choices[i]; r.Action = action;
@@ -46,7 +53,7 @@ public partial class AlertWindow : Window
     }
     void AllowClick(object s, RoutedEventArgs e) => Answer(RuleAction.Allow);
     void DenyClick(object s, RoutedEventArgs e) => Answer(RuleAction.Deny);
-    void LaterClick(object s, RoutedEventArgs e) => Close();
+    void LaterClick(object s, RoutedEventArgs e) { Later = true; Close(); }
     void Drag(object s, MouseButtonEventArgs e) { if (e.ButtonState == MouseButtonState.Pressed) DragMove(); }
 }
 

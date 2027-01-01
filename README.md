@@ -4,9 +4,9 @@ A per-app network monitor and firewall for Windows 10 and 11 (64-bit), inspired 
 
 ![Monitor: apps, servers, world map and live traffic](docs/screenshots/monitor.png)
 
-| Connection alert | Control centre in the tray |
+| Notification in Active | Control centre in the tray |
 |---|---|
-| ![Alert asking whether an app may connect](docs/screenshots/alert.png) | ![Control centre with modes, traffic and recently denied apps](docs/screenshots/control-centre.png) |
+| ![Notification asking whether an app may use the internet](docs/screenshots/alert.png) | ![Control centre with modes, traffic and recently denied apps](docs/screenshots/control-centre.png) |
 
 **30 days of history**
 ![History by day and country](docs/screenshots/history.png)
@@ -25,7 +25,9 @@ The pictures use invented traffic.
 ## Features
 
 - See which app talks to which server, on a Leaflet map that works offline
-- Allow, ask about, or deny connections per app, domain, host, address, port and protocol, for good or for a while
+- **Active**: a new app has no internet access until you allow it in a notification beside the clock. **Passive**: new apps work normally until you deny them
+- Allow or deny connections per app, domain, host, address, port and protocol, for good or for a while
+- Copies of one app that run from different folders, such as an installer, are grouped into one row that expands
 - Runs as a Windows service, from start-up and while the window is closed
 - Profiles that switch by network, blocklists, rule import and export, and 12 months of traffic history
 
@@ -46,17 +48,17 @@ With the [.NET 10 SDK](https://dotnet.microsoft.com/download), run `install.ps1`
 
 To try it without installing, build it and open `JinnNetwork.exe`. The firewall then runs inside the app and stops when you quit.
 
-It starts in **Allow**: nothing is blocked until you add a rule or switch to **Ask me** or **Deny**.
+It starts in **Passive**: nothing is blocked until you deny an app or switch to **Active** or **Deny** (block new apps without asking). When you leave Passive, you can keep the apps already seen online working, so only new ones are held back.
 
 ## Limits
 
 - Windows removes the filters if the service stops. After a crash it restarts within seconds, and connections are not filtered in between, nor in the first moments of start-up.
-- In Ask mode, apps without a rule stay blocked while the window and tray icon are closed.
+- In Active, apps without a rule stay blocked while the window and tray icon are closed.
 - The window needs administrator rights, so that ordinary programs cannot change your rules.
 - A connection is refused rather than paused while you decide, so an app may need to retry. Pausing needs a signed kernel driver.
 - Windows filters by address. Name rules and name blocklists start once Windows has looked the name up, so a first connection can get through for a moment. Apps with their own encrypted DNS can hide names.
 - A name rule also affects other sites on the same address. Blocklists skip an address if it is also known for an unlisted name.
-- Ask and Deny cover outgoing connections. Windows Firewall still handles incoming ones.
+- Active and Deny cover outgoing connections. Windows Firewall still handles incoming ones.
 - The program is not code-signed, so SmartScreen may warn on other PCs.
 
 ## Code

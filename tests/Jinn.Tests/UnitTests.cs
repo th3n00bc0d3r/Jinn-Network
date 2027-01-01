@@ -102,4 +102,18 @@ public class UnitTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Fact]
+    public void CopiesOfOneAppShareAGroup()
+    {
+        static string K(string path, string name = "setup", string company = "", string? signer = null) => Apps.GroupKey(new(path, name, company, "", signer, signer != null));
+        Assert.Equal(K(@"C:\a\x.exe", "Tool", "Co", "Co Ltd"), K(@"D:\b\y.exe", "Tool", "Co", "Co Ltd"));
+        Assert.NotEqual(K(@"C:\a\x.exe", "Tool", "Co", "Co Ltd"), K(@"C:\b\x.exe", "Tool", "Co")); // unsigned, only claims the name
+        Assert.NotEqual(K(@"C:\a\x.exe", "Tool", "Co", "Co Ltd"), K(@"C:\b\x.exe", "Tool", "Co", "Other Ltd"));
+        Assert.Equal(K(@"C:\T\Temp\{23FD1157-9954-48F7-83FF-D1D82F30FF7A}\setup.exe"), K(@"C:\T\Temp\{300C0813-45DF-467C-8411-9B47C8B56C5D}\setup.exe"));
+        Assert.Equal(K(@"C:\T\Temp\1d2pt5ru.32y\setup.exe"), K(@"C:\T\Temp\jinn-07bbfc9e6f494f179c56f6423ac679de\setup.exe"));
+        Assert.NotEqual(K(@"C:\T\Temp\one\setup.exe"), K(@"C:\T\Temp\two\setup.exe"));
+        Assert.NotEqual(K(@"C:\one\setup.exe"), K(@"C:\two\setup.exe"));
+        var n = Apps.CopyNames([@"C:\T\{1}\s.exe", @"C:\T\{2}\in\s.exe"]); Assert.Equal([@"{1}\s.exe", @"{2}\…\s.exe"], n.Values);
+    }
 }
