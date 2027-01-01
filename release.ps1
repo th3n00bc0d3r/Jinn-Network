@@ -28,5 +28,6 @@ Natural Earth country shapes                           Public domain
 IP Geolocation by DB-IP, https://db-ip.com             CC BY 4.0, https://creativecommons.org/licenses/by/4.0/ (converted to a compact format)
 '@ | Set-Content "$lic\README.txt" -Encoding utf8
 Compress-Archive $root "$root.zip"
-"$((Get-FileHash "$root.zip" -Algorithm SHA256).Hash.ToLower())  $name.zip" | Set-Content "$art\SHA256SUMS.txt" -Encoding ascii
+# A plain line feed, because sha256sum does not accept Windows line endings.
+[IO.File]::WriteAllText("$art\SHA256SUMS.txt", "$((Get-FileHash "$root.zip" -Algorithm SHA256).Hash.ToLower())  $name.zip`n")
 Get-Content "$art\SHA256SUMS.txt"
