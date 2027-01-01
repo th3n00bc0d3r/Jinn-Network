@@ -27,7 +27,7 @@ public partial class MainWindow : Window
         Loaded += async (_, _) => await StartMap();
         StateChanged += (_, _) => Root.Margin = WindowState == WindowState.Maximized ? new(7) : new(0);
         IsVisibleChanged += (_, _) => { if (IsVisible) Refresh(); };
-        Closing += (_, a) => { if (AllowClose) return; a.Cancel = true; if (_e.Config.CloseToTaskbar) WindowState = WindowState.Minimized; else Hide(); };
+        Closing += (_, a) => { if (AllowClose) return; a.Cancel = true; if (_e.Config.KeepTaskbarButton) WindowState = WindowState.Minimized; else Hide(); };
         Closed += (_, _) => { _e.Second -= OnSecond; _e.Changed -= OnChanged; Map.Dispose(); };
         ShowMode();
     }
@@ -424,7 +424,7 @@ public partial class MainWindow : Window
         start.Click += (_, _) => { if (Startup.Set(start.IsChecked == true) is { } err) Ui.Choose(this, "That setting could not be changed", err, "OK"); FillSettings(); };
         var note = new CheckBox { Content = "Show a notification when an app is denied", IsChecked = c.NotifyDenied, Margin = new(0, 12, 0, 0) }; note.Click += (_, _) => _e.Update(x => x.NotifyDenied = note.IsChecked == true);
         var g = new StackPanel(); g.Children.Add(start); if (!Startup.Possible) g.Children.Add(Ui.Text("Available once Jinn Network is installed in Program Files with install.ps1. There, other programs cannot swap the files that Windows starts with full rights.", "M", new(46, 2, 0, 0), true)); g.Children.Add(note);
-        var bar = new CheckBox { Content = "Keep the window on the taskbar when it is closed", IsChecked = c.CloseToTaskbar, Margin = new(0, 12, 0, 0) }; bar.Click += (_, _) => _e.Update(x => x.CloseToTaskbar = bar.IsChecked == true); g.Children.Add(bar); Card("General", g);
+        var bar = new CheckBox { Content = "Keep a taskbar button when the window is closed, not just the icon beside the clock", IsChecked = c.KeepTaskbarButton, Margin = new(0, 12, 0, 0) }; bar.Click += (_, _) => _e.Update(x => x.KeepTaskbarButton = bar.IsChecked == true); g.Children.Add(bar); Card("General", g);
 
         var pr = new StackPanel(); pr.Children.Add(Ui.Text("A rule can belong to a profile. It then only applies while that profile is on, for example at home or on public Wi-Fi.", "M", new(0, 0, 0, 10), true));
         foreach (var x in c.Profiles.ToList())

@@ -304,7 +304,7 @@ public sealed class Engine : IEngine
         lock (_gate)
         {
             if (rev != _rev) return false;
-            (Config.Mode, Config.ActiveProfile, Config.AutoProfile, Config.NotifyDenied, Config.CloseToTaskbar) = (n.Mode, n.ActiveProfile, n.AutoProfile, n.NotifyDenied, n.CloseToTaskbar);
+            (Config.Mode, Config.ActiveProfile, Config.AutoProfile, Config.NotifyDenied, Config.KeepTaskbarButton) = (n.Mode, n.ActiveProfile, n.AutoProfile, n.NotifyDenied, n.KeepTaskbarButton);
             Config.Profiles = n.Profiles; Config.Blocklists = n.Blocklists;
             Config.Rules = [.. Config.Rules.Where(r => r.BuiltIn), .. n.Rules.Where(r => !r.BuiltIn)];
         }

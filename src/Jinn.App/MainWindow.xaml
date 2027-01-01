@@ -14,7 +14,7 @@
           <RadioButton x:Name="NavSettings" Style="{StaticResource Seg}" GroupName="nav" Content="Settings" Checked="Nav"/>
         </StackPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-          <Button Style="{StaticResource WinBtn}" Content="&#xE921;" Click="Minimise" ToolTip="Minimise"/><Button Style="{StaticResource WinBtn}" Content="&#xE922;" Click="Maximise" ToolTip="Maximise"/><Button Style="{StaticResource WinBtn}" Content="&#xE8BB;" Click="CloseClick" ToolTip="Close to tray"/>
+          <Button Style="{StaticResource WinBtn}" Content="&#xE921;" Click="Minimise" ToolTip="Minimise"/><Button Style="{StaticResource WinBtn}" Content="&#xE922;" Click="Maximise" ToolTip="Maximise"/><Button Style="{StaticResource WinBtn}" Content="&#xE8BB;" Click="CloseClick" ToolTip="Close to the icon beside the clock"/>
         </StackPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,14,0" HorizontalAlignment="Right">
           <TextBlock Style="{StaticResource M}" Text="New connections" VerticalAlignment="Center" Margin="0,0,10,0"/>

@@ -206,8 +206,8 @@ public sealed class Config
     public string ActiveProfile { get; set; } = "";
     public bool AutoProfile { get; set; } = true;
     public bool NotifyDenied { get; set; }
-    /// <summary>Closing the window leaves it on the taskbar instead of only in the tray.</summary>
-    public bool CloseToTaskbar { get; set; } = true;
+    /// <summary>Closing the window minimises it instead of leaving only the icon beside the clock.</summary>
+    public bool KeepTaskbarButton { get; set; }
     public List<Rule> Rules { get; set; } = [];
     public List<Profile> Profiles { get; set; } = [];
     public List<Blocklist> Blocklists { get; set; } = [];

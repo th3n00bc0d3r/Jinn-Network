@@ -96,6 +96,26 @@ public partial class App : Application
             _center = new ControlCenter(_e!, ShowMain); _center.Closed += (_, _) => { _center = null; _centerClosed = DateTime.UtcNow; WantTraffic(); }; WantTraffic(); _center.Show(); _center.Activate();
         };
         TrayText();
+        var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) }; t.Tick += (_, _) => { t.Stop(); ShowBesideClock(); }; t.Start();
+    }
+
+    /// <summary>Windows 11 hides new icons behind the ^ arrow. Ask for a visible place once, and leave any choice the person has made alone.</summary>
+    void ShowBesideClock()
+    {
+        try
+        {
+            using var all = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\NotifyIconSettings");
+            foreach (var id in all?.GetSubKeyNames() ?? [])
+            {
+                using var k = all!.OpenSubKey(id, true);
+                // Known folders are stored as an id, so compare the end of the path.
+                var mine = Path.Combine(Path.GetFileName(Path.GetDirectoryName(Environment.ProcessPath))!, Path.GetFileName(Environment.ProcessPath)!);
+                if (k?.GetValue("ExecutablePath") is not string p || !p.EndsWith("\\" + mine, StringComparison.OrdinalIgnoreCase) || k.GetValue("IsPromoted") != null) continue;
+                k.SetValue("IsPromoted", 1, Microsoft.Win32.RegistryValueKind.DWord);
+                if (_tray != null) { _tray.Visible = false; _tray.Visible = true; }
+            }
+        }
+        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }
     }
     void TrayText() { if (_tray != null && _e != null) _tray.Text = "Jinn Network: " + (_e.Paused ? "paused" : _e.Problem != null ? "needs attention" : _e.Config.Mode switch { Mode.Allow => "allowing new connections", Mode.Ask => "asking about new connections", _ => "denying new connections" }); }
 
